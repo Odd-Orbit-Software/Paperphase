@@ -1,0 +1,20 @@
+# Keep operator secrets outside the checkout and container image.
+services:
+  paperphase-auth:
+    environment:
+      GOOGLE_CLIENT_FILE: /run/secrets/google_client
+      BROKER_SIGNING_KEY_FILE: /run/secrets/broker_signing_key
+      PAPERPHASE_AUTH_ORIGIN: https://auth.paperphase.oddorbit.software
+      TRUST_PROXY: "true"
+    secrets: [google_client, broker_signing_key]
+    labels:
+      caddy: auth.paperphase.oddorbit.software
+      caddy.reverse_proxy: "{{upstreams 8080}}"
+      caddy_ingress_network: ${CADDY_NETWORK:-caddy}
+      caddy.log.output: discard
+
+secrets:
+  google_client:
+    file: ${GOOGLE_CLIENT_JSON:?Set an outside-checkout path to the Web client JSON}
+  broker_signing_key:
+    file: ${BROKER_SIGNING_KEY:?Set an outside-checkout path to the persistent base64 signing key}

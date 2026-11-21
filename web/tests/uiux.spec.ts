@@ -84,15 +84,16 @@ test('saved connection deletion requires explicit confirmation and cancel keeps 
   expect((await (await request.get('/api/connections')).json()).connections.some((c:{id:string})=>c.id==='temperature.browser')).toBe(true);
 });
 
-test('Google prerequisites precede calendar creation and disconnect has a confirmation boundary', async ({page}) => {
+test('Google connection precedes calendar creation and disconnect has a confirmation boundary', async ({page}) => {
   await page.route('**/api/google',route=>route.fulfill({json:{configured:false,client_id:null,client_secret_present:false,redirect_uri:'https://auth.paperphase.oddorbit.software/oauth/google/callback',accounts:[]}}));
   await page.goto('/'); await page.getByRole('button',{name:'Data sources',exact:true}).click();
   await page.getByRole('button',{name:'Add data source',exact:true}).click();
   await page.getByRole('button',{name:/^Google Calendar/}).click();
   await expect(page.locator('#google-panel')).toBeVisible();
-  await expect(page.locator('#google-panel')).toContainText('needs a Google OAuth client');
+  await expect(page.locator('#google-panel')).toContainText('read-only access');
+  await expect(page.locator('#google-setup')).not.toHaveAttribute('open');
   await expect(page.locator('#connection-form')).toHaveCount(0);
-  await expect(page.getByRole('button',{name:'Link Google account',exact:true})).toBeDisabled();
+  await expect(page.getByRole('button',{name:'Connect with Google',exact:true})).toBeEnabled();
   await page.unroute('**/api/google');
   await page.route('**/api/google',route=>route.fulfill({json:{configured:true,client_id:'fixture.apps.googleusercontent.com',client_secret_present:true,redirect_uri:'https://auth.paperphase.oddorbit.software/oauth/google/callback',accounts:[{id:'fixture',label:'Personal',requires_reauth:false,calendars:[{id:'primary',label:'Primary',primary:true}]}]}}));
   await page.getByRole('button',{name:'Back to display',exact:true}).click();

@@ -819,8 +819,8 @@ test('Google setup keeps credentials private and returns cross-site callbacks to
     const callback = new URL(payload.return_to); callback.searchParams.set('state',pendingState); callback.searchParams.set('error','access_denied');
     await route.fulfill({contentType:'text/html',body:`<a href="${callback.href.replaceAll('&','&amp;')}">Return to editor</a>`});
   });
-  await page.getByLabel('New Google account label',{exact:true}).fill('Personal');
-  await page.getByRole('button',{name:'Link Google account',exact:true}).click();
+  await page.getByLabel('Account name (optional)',{exact:true}).fill('Personal');
+  await page.getByRole('button',{name:'Connect using my client',exact:true}).click();
   await expect(page).toHaveURL(/^https:\/\/accounts\.google\.com\//);
   await page.getByRole('link',{name:'Return to editor'}).click();
   await expect(page.locator('#connections-notice')).toContainText('Google account linking was declined');
@@ -852,8 +852,8 @@ test('Google linking retains an unsaved layout instead of navigating away', asyn
   await page.getByLabel('Text',{exact:true}).first().fill('Retain this layout draft');
   await page.getByRole('button',{name:'Data sources',exact:true}).click();
   await googleAccounts(page);
-  await page.getByLabel('New Google account label',{exact:true}).fill('Work');
-  await page.getByRole('button',{name:'Link Google account',exact:true}).click();
+  await page.getByLabel('Account name (optional)',{exact:true}).fill('Work');
+  await page.getByRole('button',{name:'Connect with Google',exact:true}).click();
   await expect(page.locator('#connections-notice')).toContainText('Save or discard your layout');
   await expect(page).toHaveURL(new URL('/',baseURL).href);
   await page.getByRole('button',{name:'Back to display',exact:true}).click();

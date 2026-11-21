@@ -36,6 +36,17 @@ layout/connections were preserved. Real Google client configuration, consent
 and renewal are still pending; the next-work order above is unchanged. See
 [Calendar validation](../design/google-calendar.md#pi-and-hosted-callback-preflight--2026-11-15).
 
+### Shared Google onboarding — 2026-11-21
+
+After merging/pushing the tested release branch to `main` at `a3c36bd`, the owner
+authorized immediate Google onboarding work on `google-onboarding`. The shared
+service, Pi exchange/renewal and private encrypted storage, JSON import and
+owner-facing flow are implemented locally. The owner confirmed the screenshot
+flow is clear. Shared VPS deployment, Google verification, real consent/renewal
+and native Pi acceptance remain pending; existing private-client behavior is
+retained. See the [implementation plan](google-onboarding.md) and
+[deployment guide](../usage/google-calendar.md).
+
 ### Potential screen improvements — after the physical display
 
 The owner approved recording alternating components, combined feeds, display

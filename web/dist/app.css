@@ -428,3 +428,25 @@ body.dragging, body.dragging * { cursor: grabbing; user-select: none; }
 .update-help pre { padding: 16px; overflow-x: auto; background: var(--canvas); border-radius: 7px; line-height: 1.6; font-size: 12px; }
 .device-navigation button.active { color: var(--green); background: var(--selected); border-color: var(--input-line); }
 .update-progress { scroll-margin-top: 24px; }
+
+/* Google setup follows the existing source settings surface. */
+.google-accounts > h3 { margin-top: 32px; }
+.google-connect { max-width: 700px; padding: 24px 0 8px; }
+.google-connect > p { margin-top: 0; }
+.google-permissions { padding-left: 22px; line-height: 1.8; margin: 8px 0 12px; }
+.google-account-description { flex: 1; min-width: 180px; overflow-wrap: anywhere; }
+.google-account-description small { display: block; margin-top: 4px; }
+.google-account-description strong { font-weight: 650; }
+.google-accounts .google-error { padding: 12px 16px; color: var(--danger); border-radius: 7px; }
+.google-link { margin: 20px 0 16px; }
+.google-config { margin: 24px 0; }
+.google-config > .field-help { margin: -8px 0 0; }
+.google-config input[readonly] { background: var(--canvas); }
+.google-back { display: none; }
+@media (max-width: 620px) {
+  .google-view > .source-sidebar { display: none; }
+  .google-back { display: inline-flex; margin-bottom: 20px; }
+  .google-link { align-items: stretch; flex-direction: column; }
+  .google-account-description { flex-basis: 100%; }
+  .google-config input[type=file] { max-width: 100%; }
+}

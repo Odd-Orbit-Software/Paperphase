@@ -22,8 +22,8 @@ type SettingDefinition = { id: string; label: string; help: string; required: bo
 type ConnectorDefinition = { id: string; name: string; description: string; min_poll_secs: number; default_poll_secs: number; templates?: ComponentTemplate[]; settings: SettingDefinition[] };
 type FetchStatus = { status: string; can_fetch: boolean; fetch_after: number; next_fetch_at: number; last_attempt_at: number | null; last_success_at: number | null; last_error: string | null };
 type Connection = { id: string; connector_id: string; label: string; enabled: boolean; poll_interval_secs: number; settings: Record<string, SettingValue>; secret_present: string[]; fetch?: FetchStatus };
-type GoogleAccount = { id: string; label: string; requires_reauth: boolean; calendars: {id: string; label: string; primary: boolean}[] };
-type GoogleStatus = {configured: boolean; client_id: string | null; client_secret_present: boolean; redirect_uri: string; accounts: GoogleAccount[]; last_link_error?: {code:string;message:string} | null};
+type GoogleAccount = { id: string; label: string; requires_reauth: boolean; connection_method?: 'shared' | 'private'; calendars: {id: string; label: string; primary: boolean}[] };
+type GoogleStatus = {configured: boolean; client_id: string | null; client_secret_present: boolean; redirect_uri: string; accounts: GoogleAccount[]; last_connected_account_id?: string | null; privacy_url?: string; last_link_error?: {code:string;message:string} | null};
 type Connections = { revision: number; connections: Connection[]; execution: string };
 class ApiFailure extends Error { constructor(message: string, readonly status: number) { super(message); } }
 
@@ -1313,7 +1313,7 @@ async function start() {
       await openConnections();
       if (linked === 'connected' && returnToCalendar) {
         const definition = connectorDefinitions.find(definition => definition.id === 'calendar.google');
-        if (definition) beginConnection(undefined, definition);
+        if (definition) { const account=googleStatus?.accounts.find(a=>a.id===googleStatus?.last_connected_account_id); if(account) chooseCalendar(account); else beginConnection(undefined, definition); }
       } else showGoogle();
       connectionNotice(linked === 'connected' ? 'Google account connected. Choose a calendar for your display.' : message, linked !== 'connected');
     }
@@ -1385,56 +1385,89 @@ function chooseCalendar(account: GoogleAccount) {
 }
 function renderGoogleAccounts() {
   const parent = node('section', 'google-accounts'); parent.id = 'google-accounts'; $('google-panel').replaceChildren(parent);
+  const back=node('button','small google-back','Back to data sources');back.type='button';back.onclick=()=>{googleView=false;renderConnections();button('connection-new').focus();};parent.append(back);
   const title = node('h2', '', 'Google accounts'); title.tabIndex = -1; parent.append(title);
-  parent.append(node('p', '', 'Connect an account, then choose a calendar for your display. Google will ask you to approve read-only calendar access.'));
+  parent.append(node('p', '', 'Bring your upcoming events to Paperphase. Connect an account, then choose which calendar to show.'));
   const status = googleStatus;
-  if (!status) { parent.append(node('p', 'error', 'Google setup is unavailable. Reopen Data sources to retry.')); return; }
-  if (status.last_link_error) parent.append(node('p', 'error', status.last_link_error.message));
-  if (!status.configured) parent.append(node('p', 'setup-guidance', 'This Paperphase needs a Google OAuth client before accounts can be connected. Create a Web application client in Google Cloud, enable Calendar API and register the hosted callback URL below.'));
-  const setup = node('details', 'advanced'); setup.id = 'google-setup'; setup.open = !status.configured;
-  setup.append(node('summary', '', status.configured ? 'Advanced: Google app setup' : 'Set up Google app'));
-  const guide = node('a', '', 'Google setup instructions'); guide.href = 'https://github.com/Odd-Orbit-Software/Paperphase/blob/main/docs/usage/google-calendar.md'; guide.target = '_blank'; guide.rel = 'noreferrer'; setup.append(guide);
-  parent.append(setup);
+  if (!status) { parent.append(node('p', 'error google-error', 'Google accounts could not load. Reopen Data sources to try again.')); return; }
+  if (status.last_link_error) { const error=node('p', 'error google-error', status.last_link_error.message); error.setAttribute('role','alert'); parent.append(error); }
+  if (status.accounts.length) {
+    const heading=node('h3','','Connected accounts'); parent.append(heading);
+    for (const account of status.accounts) {
+      const row = node('div', 'google-account');
+      const description=node('div','google-account-description'); description.append(node('strong','',account.label),node('small','',account.requires_reauth?'Access expired or was revoked. Reconnect to resume updates.':`${account.calendars.length} ${account.calendars.length===1?'calendar':'calendars'} available`)); row.append(description);
+      const choose = node('button', account.requires_reauth?'small':'small primary', 'Choose a calendar'); choose.type = 'button'; choose.disabled=account.requires_reauth; choose.setAttribute('aria-label', `Choose a calendar from ${account.label}`); choose.onclick = () => chooseCalendar(account);
+      const reconnect = node('button', account.requires_reauth?'small primary':'small', 'Reconnect'); reconnect.type = 'button'; reconnect.setAttribute('aria-label', `Reconnect ${account.label}`); reconnect.onclick = () => { void linkGoogle(account.label, 'shared', account.id); };
+      const remove = node('button', 'small quiet', 'Disconnect'); remove.type = 'button'; remove.setAttribute('aria-label', `Disconnect ${account.label}`);
+      remove.onclick = async () => {
+        const used=connectionStore.connections.filter(c=>c.connector_id==='calendar.google'&&c.settings.account_id===account.id);
+        if(used.length){connectionNotice(`Remove the calendar data sources using ${account.label} first: ${used.map(c=>c.label).join(', ')}.`,true);return;}
+        if (!await confirmAction(`Disconnect ${account.label}?`, 'This removes the saved account access from this Paperphase. You can also revoke access in your Google Account.', 'Disconnect account')) return;
+        connectionBusy = true; connectionButtons();
+        try { googleStatus = await api<GoogleStatus>(`/api/google/accounts/${encodeURIComponent(account.id)}`, {method:'DELETE'}); renderGoogleAccounts(); connectionNotice('Account disconnected from this Pi.'); $('google-panel').querySelector<HTMLElement>('h2')?.focus(); }
+        catch (error) { connectionNotice(String(error), true); }
+        finally { connectionBusy = false; connectionButtons(); }
+      };
+      row.append(choose, reconnect, remove); parent.append(row);
+    }
+  }
+  const connect=node('section','google-connect'); parent.append(connect);
+  if(status.accounts.length)connect.append(node('h3','','Connect another account'));
+  connect.append(node('p','','Google will ask for permission to:'));
+  const permissions=node('ul','google-permissions'); permissions.append(node('li','','See the list of calendars you subscribe to.'),node('li','','Read events on your calendars.')); connect.append(permissions);
+  connect.append(node('p','field-help','Paperphase uses read-only access to display your events. It cannot create, change or delete them.'));
+  const form = node('form', 'google-link'); const accountLabel = node('input'); accountLabel.maxLength = 128; accountLabel.placeholder = 'For example, Personal or Work'; label('Account name (optional)', accountLabel, form);
+  const link = node('button', 'primary', 'Connect with Google'); link.type = 'submit'; link.disabled = status.accounts.length >= 8; form.append(link); connect.append(form);
+  form.onsubmit = event => { event.preventDefault(); void linkGoogle(accountLabel.value); };
+  if(status.accounts.length>=8)connect.append(node('p','field-help','You can connect up to eight accounts. Disconnect an unused account to add another.'));
+  const privacy=node('p','field-help','Stay on the same network and finish in this browser. Your Pi stores account access and fetches calendar data directly from Google. The Paperphase connection service handles login and renews access. ');
+  const privacyLink=node('a','','How your Google data is used'); privacyLink.href='https://auth.paperphase.oddorbit.software/privacy'; privacyLink.target='_blank'; privacyLink.rel='noreferrer'; privacy.append(privacyLink); connect.append(privacy);
+  const setup = node('details', 'advanced'); setup.id = 'google-setup'; setup.append(node('summary', '', 'Advanced: use your own Google client')); parent.append(setup);
+  setup.append(node('p','field-help','Optional for people who manage their own Google Cloud project. Existing accounts keep using the client they were connected with.'));
+  const guide = node('a', '', 'Google client setup instructions'); guide.href = 'https://github.com/Odd-Orbit-Software/Paperphase/blob/main/docs/usage/google-calendar.md'; guide.target = '_blank'; guide.rel = 'noreferrer'; setup.append(guide);
   const config = node('form', 'google-config'); setup.append(config);
+  const file=node('input'); file.type='file'; file.accept='.json,application/json'; label('Import Google client JSON',file,config);
+  const importHelp=node('p','field-help','Choose the JSON downloaded for a Web application client. Review it here before saving. The secret stays masked.'); config.append(importHelp);
+  let imported: unknown;
   const client = node('input'); client.required = true; client.value = status.client_id ?? ''; client.maxLength = 1024;
   label('Google OAuth client ID', client, config);
   const secret = node('input'); secret.type = 'password'; secret.autocomplete = 'new-password'; secret.required = !status.client_secret_present; secret.maxLength = 1024;
   secret.placeholder = status.client_secret_present ? 'Saved; leave blank to keep' : 'OAuth client secret'; label('Google OAuth client secret', secret, config);
-  const redirect = node('input'); redirect.type = 'url'; redirect.required = true; redirect.value = status.redirect_uri; label('Hosted callback URL', redirect, config);
+  const redirect = node('input'); redirect.type = 'url'; redirect.required = true; redirect.value = status.redirect_uri; label('Hosted callback URL', redirect, config); const redirectLabel=redirect.closest('label')!;
+  const registered=node('select'); label('Registered callback URL',registered,config); const registeredLabel=registered.closest('label')!; registeredLabel.hidden=true;
+  const reset=node('button','small','Use manual entry'); reset.type='button'; reset.hidden=true; config.append(reset);
+  reset.onclick=()=>{imported=undefined;file.value='';client.readOnly=false;secret.disabled=false;secret.value='';secret.required=!status.client_secret_present;secret.placeholder=status.client_secret_present?'Saved; leave blank to keep':'OAuth client secret';registeredLabel.hidden=true;redirectLabel.hidden=false;reset.hidden=true;importHelp.textContent='Enter your Web application client details, or choose another JSON file.';};
+  type ClientPreview={client_id:string;redirect_uri:string;redirect_uris:string[];client_secret_present:boolean};
+  file.onchange=async()=>{
+    const chosen=file.files?.[0]; if(!chosen)return;
+    connectionBusy=true;connectionButtons();
+    try {
+      if(chosen.size>32768)throw new Error('Choose a client JSON file smaller than 32 KB.');
+      let candidate:unknown;try{candidate=JSON.parse(await chosen.text());}catch{throw new Error('This file is not valid JSON. Download the Web application client JSON from Google Cloud.');}
+      const preview=await api<ClientPreview>('/api/google/config/import',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({client_json:candidate})});
+      imported=candidate;client.value=preview.client_id;client.readOnly=true;secret.value='';secret.disabled=true;secret.required=false;secret.placeholder='Included in imported JSON';redirect.value=preview.redirect_uri;
+      registered.replaceChildren(...preview.redirect_uris.map(uri=>{const option=node('option','',uri);option.value=uri;return option;}));registered.value=preview.redirect_uri;registeredLabel.hidden=false;redirectLabel.hidden=true;reset.hidden=false;
+      importHelp.textContent='Client JSON ready to save. Check the client ID and registered callback below. Nothing has been saved yet.'; connectionNotice();
+    } catch(error) {connectionNotice(String(error),true);file.value='';}
+    finally{connectionBusy=false;connectionButtons();if(imported)save.focus();}
+  };
   const save = node('button', 'secondary', 'Save Google setup'); save.type = 'submit'; config.append(save);
   config.onsubmit = async event => {
     event.preventDefault(); connectionBusy = true; connectionButtons();
     try {
-      googleStatus = await api<GoogleStatus>('/api/google/config', {method: 'PUT', headers: {'Content-Type':'application/json'}, body: JSON.stringify({client_id:client.value.trim(), client_secret:secret.value, redirect_uri:redirect.value.trim()})});
-      secret.value = ''; renderGoogleAccounts(); connectionNotice('Google setup saved. You can link an account now.');
+      if(imported){await api('/api/google/config/import',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({client_json:imported,redirect_uri:registered.value,save:true})});googleStatus=await api<GoogleStatus>('/api/google');}
+      else googleStatus = await api<GoogleStatus>('/api/google/config', {method: 'PUT', headers: {'Content-Type':'application/json'}, body: JSON.stringify({client_id:client.value.trim(), client_secret:secret.value, redirect_uri:redirect.value.trim()})});
+      imported=undefined;file.value='';secret.value='';renderGoogleAccounts(); $('google-setup').setAttribute('open',''); connectionNotice('Google setup saved. You can connect using your own client below.'); $('google-panel').querySelector<HTMLElement>('h2')?.focus();
     } catch (error) { connectionNotice(String(error), true); }
     finally { connectionBusy = false; connectionButtons(); }
   };
-  for (const account of status.accounts) {
-    const row = node('div', 'google-account'); row.append(node('span', '', account.label + (account.requires_reauth ? ' · Reconnect required' : ` · ${account.calendars.length} calendars`)));
-    const choose = node('button', 'small', 'Choose a calendar'); choose.type = 'button'; choose.setAttribute('aria-label', `Choose a calendar from ${account.label}`); choose.onclick = () => chooseCalendar(account);
-    const reconnect = node('button', 'small', 'Reconnect'); reconnect.type = 'button'; reconnect.setAttribute('aria-label', `Reconnect ${account.label}`); reconnect.onclick = () => { void linkGoogle(account.label); };
-    const remove = node('button', 'small', 'Disconnect'); remove.type = 'button'; remove.setAttribute('aria-label', `Disconnect ${account.label}`);
-    remove.onclick = async () => {
-      if (!await confirmAction(`Disconnect ${account.label}?`, 'This removes the saved account access from this Paperphase. Calendar connections using it will need another account.', 'Disconnect account')) return;
-      connectionBusy = true; connectionButtons();
-      try { googleStatus = await api<GoogleStatus>(`/api/google/accounts/${encodeURIComponent(account.id)}`, {method:'DELETE'}); renderGoogleAccounts(); connectionNotice('Account disconnected from this Pi.'); }
-      catch (error) { connectionNotice(String(error), true); }
-      finally { connectionBusy = false; connectionButtons(); }
-    };
-    row.append(choose, reconnect, remove); parent.append(row);
-  }
-  const form = node('form', 'google-link'); const accountLabel = node('input'); accountLabel.required = true; accountLabel.maxLength = 128; accountLabel.placeholder = 'Personal or work'; label('New Google account label', accountLabel, form);
-  const link = node('button', 'primary', 'Link Google account'); link.type = 'submit'; link.disabled = !status.configured || status.accounts.length >= 8; form.append(link); parent.append(form);
-  form.onsubmit = event => { event.preventDefault(); void linkGoogle(accountLabel.value); };
-  if (status.configured) parent.append(setup);
-  parent.append(node('p', 'field-help', 'Finish linking in this browser while on the same network as your Paperphase. Account access tokens are stored on your Paperphase, not on the public callback service.'));
+  if(status.configured){const own=node('button','secondary','Connect using my client');own.type='button';own.disabled=status.accounts.length>=8;own.onclick=()=>{void linkGoogle(accountLabel.value,'private');};setup.append(own);}
 }
-async function linkGoogle(label: string) {
+async function linkGoogle(label: string, mode: 'shared' | 'private' = 'shared', accountId?: string) {
   if (dirty() || connectionDraft) { connectionNotice('Save or discard your layout and connection drafts before linking Google.', true); return; }
-  connectionBusy = true; connectionButtons();
+  connectionBusy = true; connectionButtons(); connectionNotice('Opening Google. Keep this browser on the same network as your Paperphase.');
   try {
-    const result = await api<{url:string}>('/api/google/begin', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({label})});
+    const result = await api<{url:string}>('/api/google/begin', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({label,mode,...(accountId?{account_id:accountId}:{})})});
     if (pendingCalendar) sessionStorage.setItem('paperphase.pending-source', 'calendar.google');
     window.location.assign(result.url);
   } catch (error) { connectionNotice(String(error), true); connectionBusy = false; connectionButtons(); }
@@ -1475,6 +1508,7 @@ function newConnection(definition: ConnectorDefinition): Connection {
 function renderConnections() { retainFocus($('connections-dialog'), buildConnections); }
 function buildConnections() {
   $('google-panel').hidden = !googleView; $('connection-properties').hidden = googleView;
+  $('google-panel').parentElement!.classList.toggle('google-view',googleView);
   button('google-open').disabled = !!connectionDraft || connectionBusy;
   const list = $('connections-list'); list.replaceChildren();
   for (const connection of connectionStore.connections) {

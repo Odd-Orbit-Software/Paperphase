@@ -38,6 +38,33 @@
         ],
         "createdAt": "2026-11-16T22:04:01.070Z",
         "reason": "User confirmed: keep the existing paper palette because it evokes paper; this help page intentionally inherits the approved Paperphase palette in DESIGN.md."
+      },
+      {
+        "rule": "cream-palette",
+        "value": "*",
+        "files": [
+          "services/google-oauth-callback/public/error.html"
+        ],
+        "createdAt": "2026-11-21T13:47:51.118Z",
+        "reason": "User confirmed the paper palette for Paperphase; these pages inherit DESIGN.md and the approved Google onboarding extension."
+      },
+      {
+        "rule": "cream-palette",
+        "value": "*",
+        "files": [
+          "services/google-oauth-callback/public/index.html"
+        ],
+        "createdAt": "2026-11-21T13:47:51.244Z",
+        "reason": "User confirmed the paper palette for Paperphase; these pages inherit DESIGN.md and the approved Google onboarding extension."
+      },
+      {
+        "rule": "cream-palette",
+        "value": "*",
+        "files": [
+          "services/google-oauth-callback/public/privacy.html"
+        ],
+        "createdAt": "2026-11-21T13:47:51.380Z",
+        "reason": "User confirmed the paper palette for Paperphase; these pages inherit DESIGN.md and the approved Google onboarding extension."
       }
     ]
   }

@@ -2,3 +2,8 @@
 !package.json
 !server.mjs
 !relay.mjs
+!broker.mjs
+!configuration.mjs
+!public.mjs
+!public/
+!public/**

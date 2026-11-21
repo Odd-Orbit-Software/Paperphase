@@ -1,5 +1,8 @@
 //! Host-owned Google account linking. No OAuth credentials cross the Wasm ABI.
-use super::{ApiError, ApiResult, Shared, internal, invalid, persist};
+use super::{ApiError, ApiResult, Shared, internal, invalid};
+pub(super) mod client_import;
+mod hosted;
+mod vault;
 use anyhow::{Context, Result, bail, ensure};
 use axum::{
     Json,
@@ -30,6 +33,7 @@ const SCOPES: [&str; 2] = [
 pub(super) const CALLBACK: &str = "/api/google/callback";
 pub(super) const DEFAULT_REDIRECT: &str =
     "https://auth.paperphase.oddorbit.software/oauth/google/callback";
+const BROKER: &str = "https://auth.paperphase.oddorbit.software";
 const MAX_ACCOUNTS: usize = 8;
 
 fn now() -> u64 {
@@ -98,6 +102,8 @@ struct Account {
     primary_id: String,
     access_token: String,
     refresh_token: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    refresh_proof: Option<String>,
     expires_at: u64,
     #[serde(default)]
     requires_reauth: bool,
@@ -124,11 +130,18 @@ struct Pending {
     label: String,
     return_to: String,
     expires_at: u64,
+    auth: PendingAuth,
+    account_id: Option<String>,
+}
+enum PendingAuth {
+    Private(Config),
+    Hosted { capability: String },
 }
 struct Inner {
     saved: Saved,
     pending: BTreeMap<String, Pending>,
     last_link_error: Option<LinkFailure>,
+    last_connected_account_id: Option<String>,
 }
 
 // Only these fixed messages may reach a browser or the service log. Never
@@ -143,7 +156,7 @@ impl LinkFailure {
         let (code, message) = match error.to_string().as_str() {
             "Account-linking session is missing or already used" => (
                 "missing_session",
-                "This login attempt is missing or already used. Start a new link from Connections.",
+                "This login attempt is missing or already used. Start a new link from Data sources → Google accounts.",
             ),
             "Account-linking session expired" => (
                 "expired_session",
@@ -157,9 +170,13 @@ impl LinkFailure {
                 "access_denied",
                 "Google account linking was declined. Start again and approve both Calendar permissions.",
             ),
+            "Choose the same Google account when reconnecting" => (
+                "account_changed",
+                "Choose the same Google account when reconnecting. Use Connect with Google to add a different account.",
+            ),
             "Google returned no valid authorisation code" => (
                 "missing_code",
-                "Google returned no valid authorisation code. Start a new link from Connections.",
+                "Google returned no valid authorisation code. Start a new link from Data sources → Google accounts.",
             ),
             "Google rejected the OAuth client credentials" => (
                 "client_rejected",
@@ -210,13 +227,21 @@ impl LinkFailure {
                 "storage_failed",
                 "The Pi could not save this Google account. Check its available storage and file permissions.",
             ),
+            "Google connection service is unavailable; try again later" => (
+                "service_unavailable",
+                "The Google connection service is unavailable. Try again later, or use your own Google client in Advanced.",
+            ),
+            "Google connection service needs attention; try again later" => (
+                "service_configuration",
+                "The Google connection service needs attention. Try again later or contact Paperphase support.",
+            ),
             "OAuth configuration changed" | "OAuth configuration changed during authorisation" => (
                 "configuration_changed",
                 "Google setup changed during linking. Start a new attempt from Connections.",
             ),
             _ => (
                 "link_failed",
-                "Google account linking could not be completed. Check Calendar API access and try again.",
+                "Google account linking could not be completed. Try a new connection from Google accounts.",
             ),
         };
         Self { code, message }
@@ -228,6 +253,7 @@ struct Endpoints {
     auth: String,
     token: String,
     calendars: String,
+    broker: String,
 }
 impl Default for Endpoints {
     fn default() -> Self {
@@ -235,6 +261,7 @@ impl Default for Endpoints {
             auth: "https://accounts.google.com/o/oauth2/v2/auth".into(),
             token: "https://oauth2.googleapis.com/token".into(),
             calendars: "https://www.googleapis.com/calendar/v3/users/me/calendarList".into(),
+            broker: BROKER.into(),
         }
     }
 }
@@ -254,6 +281,8 @@ struct Tokens {
     token_type: String,
     #[serde(default)]
     scope: Option<String>,
+    #[serde(default)]
+    refresh_proof: Option<String>,
 }
 impl Tokens {
     fn validate(&self) -> Result<()> {
@@ -282,7 +311,7 @@ impl Tokens {
 impl Service {
     pub(super) fn open(file: PathBuf, client: Client) -> Result<Self> {
         let saved: Saved = if file.try_exists()? {
-            super::read_json(&file)?
+            vault::read(&file)?
         } else {
             Saved::default()
         };
@@ -300,6 +329,10 @@ impl Service {
                     && clean(&account.label, 128)
                     && clean(&account.access_token, 8192)
                     && clean(&account.refresh_token, 8192)
+                    && account
+                        .refresh_proof
+                        .as_ref()
+                        .is_none_or(|p| clean(p, 2048))
                     && account.calendars.len() <= 128,
                 "Invalid saved Google account"
             );
@@ -311,6 +344,7 @@ impl Service {
                 saved,
                 pending: BTreeMap::new(),
                 last_link_error: None,
+                last_connected_account_id: None,
             }),
             endpoints: Endpoints::default(),
         })
@@ -321,7 +355,7 @@ impl Service {
             .lock()
             .map_err(|_| anyhow::anyhow!("Account store unavailable"))?;
         Ok(
-            json!({"configured":inner.saved.config.is_some(),"client_id":inner.saved.config.as_ref().map(|c|&c.client_id),"client_secret_present":inner.saved.config.is_some(),"redirect_uri":inner.saved.config.as_ref().map_or(DEFAULT_REDIRECT,|c|c.redirect_uri.as_str()),"scopes":SCOPES,"last_link_error":inner.last_link_error,"accounts":inner.saved.accounts.values().map(|a|json!({"id":a.id,"label":a.label,"requires_reauth":a.requires_reauth,"calendars":a.calendars})).collect::<Vec<_>>()}),
+            json!({"configured":inner.saved.config.is_some(),"client_id":inner.saved.config.as_ref().map(|c|&c.client_id),"client_secret_present":inner.saved.config.is_some(),"redirect_uri":inner.saved.config.as_ref().map_or(DEFAULT_REDIRECT,|c|c.redirect_uri.as_str()),"scopes":SCOPES,"last_link_error":inner.last_link_error,"last_connected_account_id":inner.last_connected_account_id,"privacy_url":format!("{BROKER}/privacy"),"accounts":inner.saved.accounts.values().map(|a|json!({"id":a.id,"label":a.label,"requires_reauth":a.requires_reauth,"connection_method":if a.refresh_proof.is_some(){"shared"}else{"private"},"calendars":a.calendars})).collect::<Vec<_>>()}),
         )
     }
     fn configure(&self, mut config: Config) -> Result<()> {
@@ -337,7 +371,11 @@ impl Service {
         }
         config.validate()?;
         ensure!(
-            inner.saved.accounts.is_empty()
+            inner
+                .saved
+                .accounts
+                .values()
+                .all(|a| a.refresh_proof.is_some())
                 || inner
                     .saved
                     .config
@@ -347,15 +385,20 @@ impl Service {
         );
         let mut saved = inner.saved.clone();
         saved.config = Some(config);
-        persist(&self.file, &saved)?;
+        vault::write(&self.file, &saved)?;
         inner.saved = saved;
-        inner.pending.clear();
+        inner
+            .pending
+            .retain(|_, p| matches!(p.auth, PendingAuth::Hosted { .. }));
         inner.last_link_error = None;
         Ok(())
     }
     fn begin(&self, label: &str, return_to: &str) -> Result<String> {
         let label = label.trim();
-        ensure!(clean(label, 128), "Enter a label for this Google account");
+        ensure!(
+            label.is_empty() || clean(label, 128),
+            "Use an account name of at most 128 characters"
+        );
         let mut inner = self
             .inner
             .lock()
@@ -393,6 +436,8 @@ impl Service {
                 label: label.into(),
                 return_to: return_to.into(),
                 expires_at: now() + 600,
+                auth: PendingAuth::Private(config),
+                account_id: None,
             },
         );
         inner.last_link_error = None;
@@ -427,8 +472,9 @@ impl Service {
             }
             bail!("Google token request failed; check the OAuth client and reconnect");
         }
-        let tokens: Tokens = serde_json::from_slice(&bytes)
+        let mut tokens: Tokens = serde_json::from_slice(&bytes)
             .map_err(|_| anyhow::anyhow!("Invalid Google token response"))?;
+        tokens.refresh_proof = None; // Only the shared service can issue a renewal proof.
         tokens.validate()?;
         Ok(tokens)
     }
@@ -520,6 +566,7 @@ impl Service {
             })
             .collect()
     }
+    #[cfg(test)]
     fn finish(
         &self,
         state: &str,
@@ -527,8 +574,18 @@ impl Service {
         error: Option<&str>,
         host: &str,
     ) -> Result<()> {
+        self.finish_link(state, code, None, error, host)
+    }
+    fn finish_link(
+        &self,
+        state: &str,
+        code: Option<&str>,
+        broker_result: Option<&str>,
+        error: Option<&str>,
+        host: &str,
+    ) -> Result<()> {
         let mut known = false;
-        let result = self.finish_inner(state, code, error, host, &mut known);
+        let result = self.finish_inner(state, code, broker_result, error, host, &mut known);
         // Unsolicited/replayed callbacks must not overwrite a real attempt's
         // diagnostic. A known session is consumed by finish_inner on every path.
         if known {
@@ -547,11 +604,12 @@ impl Service {
         &self,
         state: &str,
         code: Option<&str>,
+        broker_result: Option<&str>,
         error: Option<&str>,
         host: &str,
         known: &mut bool,
     ) -> Result<()> {
-        let (pending, config) = {
+        let pending = {
             let mut inner = self
                 .inner
                 .lock()
@@ -569,27 +627,52 @@ impl Service {
                 pending.return_to == format!("http://{host}{CALLBACK}"),
                 "Account-linking address changed; start again from this editor"
             );
-            let config = inner
-                .saved
-                .config
-                .clone()
-                .context("OAuth configuration changed")?;
-            (pending, config)
+            pending
         };
         ensure!(error.is_none(), "Google account linking was declined");
-        let code = code
-            .filter(|s| clean(s, 4096))
-            .context("Google returned no valid authorisation code")?;
-        let tokens = self.token_request(
-            &config,
-            &[
-                ("grant_type", "authorization_code"),
-                ("code", code),
-                ("code_verifier", &pending.verifier),
-                ("redirect_uri", &config.redirect_uri),
-            ],
-        )?;
-        let calendars = self.calendars_for(&tokens.access_token)?;
+        let tokens = match &pending.auth {
+            PendingAuth::Private(config) => {
+                ensure!(
+                    broker_result.is_none(),
+                    "Google returned no valid authorisation code"
+                );
+                let code = code
+                    .filter(|s| clean(s, 4096))
+                    .context("Google returned no valid authorisation code")?;
+                self.token_request(
+                    config,
+                    &[
+                        ("grant_type", "authorization_code"),
+                        ("code", code),
+                        ("code_verifier", &pending.verifier),
+                        ("redirect_uri", &config.redirect_uri),
+                    ],
+                )?
+            }
+            PendingAuth::Hosted { capability } => {
+                ensure!(
+                    code.is_none(),
+                    "Google returned no valid authorisation code"
+                );
+                let result = broker_result
+                    .filter(|s| hosted::opaque(s, "ppr1_"))
+                    .context("Google returned no valid authorisation code")?;
+                self.hosted_tokens(
+                    "exchange",
+                    &json!({"state":state,"result":result,"code_verifier":pending.verifier}),
+                    Some(capability),
+                )?
+            }
+        };
+        let calendars = self.calendars_for(&tokens.access_token).map_err(|error| {
+            if matches!(pending.auth, PendingAuth::Hosted { .. })
+                && error.to_string() == "Google Calendar API is disabled for this OAuth project"
+            {
+                anyhow::anyhow!("Google connection service needs attention; try again later")
+            } else {
+                error
+            }
+        })?;
         let primary = calendars
             .iter()
             .find(|c| c.primary)
@@ -599,12 +682,28 @@ impl Service {
             .inner
             .lock()
             .map_err(|_| anyhow::anyhow!("Account store unavailable"))?;
-        ensure!(
-            inner.saved.config.as_ref().is_some_and(
-                |c| c.client_id == config.client_id && c.redirect_uri == config.redirect_uri
-            ),
-            "OAuth configuration changed during authorisation"
-        );
+        if let PendingAuth::Private(config) = &pending.auth {
+            ensure!(
+                inner
+                    .saved
+                    .config
+                    .as_ref()
+                    .is_some_and(|c| c.client_id == config.client_id
+                        && c.redirect_uri == config.redirect_uri
+                        && c.client_secret == config.client_secret),
+                "OAuth configuration changed during authorisation"
+            );
+        }
+        if let Some(id) = &pending.account_id {
+            ensure!(
+                inner
+                    .saved
+                    .accounts
+                    .get(id)
+                    .is_some_and(|a| a.primary_id == primary),
+                "Choose the same Google account when reconnecting"
+            );
+        }
         let existing = inner
             .saved
             .accounts
@@ -619,22 +718,56 @@ impl Service {
             .unwrap_or(format!("google.{}", &random()?[..16]));
         let refresh = tokens
             .refresh_token
-            .or_else(|| existing.map(|a| a.refresh_token.clone()))
+            .or_else(|| {
+                existing
+                    .filter(|a| {
+                        a.refresh_proof.is_none() && matches!(pending.auth, PendingAuth::Private(_))
+                    })
+                    .map(|a| a.refresh_token.clone())
+            })
             .context("Google did not grant offline access; reconnect and consent again")?;
+        let label = if pending.label.is_empty() {
+            existing.map(|a| a.label.clone()).unwrap_or_else(|| {
+                let label: String = calendars
+                    .iter()
+                    .find(|c| c.primary)
+                    .map(|c| {
+                        c.label
+                            .trim()
+                            .chars()
+                            .filter(|ch| !ch.is_control())
+                            .scan(0, |bytes, ch| {
+                                *bytes += ch.len_utf8();
+                                (*bytes <= 128).then_some(ch)
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                if label.is_empty() {
+                    "Google account".into()
+                } else {
+                    label
+                }
+            })
+        } else {
+            pending.label
+        };
         let account = Account {
             id: id.clone(),
-            label: pending.label,
+            label,
             primary_id: primary,
             access_token: tokens.access_token,
             refresh_token: refresh,
+            refresh_proof: tokens.refresh_proof,
             expires_at: now() + tokens.expires_in,
             requires_reauth: false,
             calendars,
         };
         let mut saved = inner.saved.clone();
-        saved.accounts.insert(id, account);
-        persist(&self.file, &saved).context("Could not save Google account")?;
+        saved.accounts.insert(id.clone(), account);
+        vault::write(&self.file, &saved).context("Could not save Google account")?;
         inner.saved = saved;
+        inner.last_connected_account_id = Some(id);
         Ok(())
     }
     pub(super) fn access_token(&self, id: &str) -> Result<String> {
@@ -651,16 +784,24 @@ impl Service {
         if account.expires_at > now() + 60 {
             return Ok(account.access_token.clone());
         }
-        let config = inner
-            .saved
-            .config
-            .clone()
-            .context("Configure Google OAuth first")?;
         let refresh = account.refresh_token.clone();
-        let tokens = self.token_request(
-            &config,
-            &[("grant_type", "refresh_token"), ("refresh_token", &refresh)],
-        );
+        let tokens = if let Some(proof) = &account.refresh_proof {
+            self.hosted_tokens(
+                "refresh",
+                &json!({"refresh_token":refresh,"refresh_proof":proof}),
+                None,
+            )
+        } else {
+            let config = inner
+                .saved
+                .config
+                .as_ref()
+                .context("Configure Google OAuth first")?;
+            self.token_request(
+                config,
+                &[("grant_type", "refresh_token"), ("refresh_token", &refresh)],
+            )
+        };
         let tokens = match tokens {
             Ok(tokens) => tokens,
             Err(error) => {
@@ -671,7 +812,7 @@ impl Service {
                         .get_mut(id)
                         .expect("account exists")
                         .requires_reauth = true;
-                    persist(&self.file, &saved)?;
+                    vault::write(&self.file, &saved)?;
                     inner.saved = saved;
                 }
                 return Err(error);
@@ -684,8 +825,9 @@ impl Service {
         if let Some(refresh) = tokens.refresh_token {
             account.refresh_token = refresh;
         }
+        account.refresh_proof = tokens.refresh_proof;
         let token = account.access_token.clone();
-        persist(&self.file, &saved)?;
+        vault::write(&self.file, &saved)?;
         inner.saved = saved;
         Ok(token)
     }
@@ -715,7 +857,7 @@ impl Service {
             saved.accounts.remove(id).is_some(),
             "Google account not found"
         );
-        persist(&self.file, &saved)?;
+        vault::write(&self.file, &saved)?;
         inner.saved = saved;
         Ok(())
     }
@@ -749,7 +891,10 @@ pub(super) async fn configure(
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Begin {
+    #[serde(default)]
     label: String,
+    mode: Option<String>,
+    account_id: Option<String>,
 }
 pub(super) async fn begin(
     State(app): State<Shared>,
@@ -762,16 +907,24 @@ pub(super) async fn begin(
         .ok_or_else(|| invalid("Open the editor directly"))?;
     let return_to = format!("http://{host}{CALLBACK}");
     let google = service(&app)?;
-    let url = tokio::task::spawn_blocking(move || google.begin(&request.label, &return_to))
-        .await
-        .map_err(internal)?
-        .map_err(invalid)?;
+    let url = tokio::task::spawn_blocking(move || {
+        google.begin_link(
+            &request.label,
+            &return_to,
+            request.mode.as_deref(),
+            request.account_id.as_deref(),
+        )
+    })
+    .await
+    .map_err(internal)?
+    .map_err(invalid)?;
     Ok(Json(json!({"url":url})))
 }
 #[derive(Deserialize)]
 pub(super) struct Callback {
     state: String,
     code: Option<String>,
+    broker_result: Option<String>,
     error: Option<String>,
 }
 pub(super) async fn callback(
@@ -788,9 +941,10 @@ pub(super) async fn callback(
         .unwrap_or("")
         .to_owned();
     let result = tokio::task::spawn_blocking(move || {
-        google.finish(
+        google.finish_link(
             &query.state,
             query.code.as_deref(),
+            query.broker_result.as_deref(),
             query.error.as_deref(),
             &host,
         )
@@ -831,7 +985,7 @@ mod tests {
     use super::*;
     use std::{io::Write, net::TcpListener, thread};
 
-    fn config() -> Config {
+    pub(super) fn config() -> Config {
         Config {
             client_id: "fixture.apps.googleusercontent.com".into(),
             client_secret: "fixture-client-secret".into(),
@@ -855,11 +1009,19 @@ mod tests {
             .into_owned()
     }
     fn mock(replies: Vec<(u16, Value)>) -> (String, thread::JoinHandle<Vec<String>>) {
+        let count = replies.len();
+        let mut replies = replies.into_iter();
+        mock_dynamic(count, move |_| replies.next().unwrap())
+    }
+    fn mock_dynamic(
+        count: usize,
+        mut reply: impl FnMut(&str) -> (u16, Value) + Send + 'static,
+    ) -> (String, thread::JoinHandle<Vec<String>>) {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let address = format!("http://{}", listener.local_addr().unwrap());
         let handle = thread::spawn(move || {
             let mut requests = vec![];
-            for (status, reply) in replies {
+            for _ in 0..count {
                 let (mut socket, _) = listener.accept().unwrap();
                 socket
                     .set_read_timeout(Some(Duration::from_secs(3)))
@@ -882,13 +1044,193 @@ mod tests {
                         }
                     }
                 }
-                requests.push(String::from_utf8(bytes).unwrap());
+                let request = String::from_utf8(bytes).unwrap();
+                let (status, reply) = reply(&request);
+                requests.push(request);
                 let body = reply.to_string();
                 write!(socket,"HTTP/1.1 {status} Response\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",body.len()).unwrap();
             }
             requests
         });
         (address, handle)
+    }
+
+    #[test]
+    fn shared_linking_keeps_capability_off_browser_and_renews_without_a_private_client() {
+        let dir = tempfile::tempdir().unwrap();
+        let client = paperphase_runtime::shared_http_client(Duration::from_secs(2)).unwrap();
+        let mut service = Service::open(dir.path().join("google.json"), client).unwrap();
+        let state_value = format!("ppg1_{}", "s".repeat(43));
+        let capability = format!("ppc1_{}", "c".repeat(43));
+        let fixture_state = state_value.clone();
+        let fixture_capability = capability.clone();
+        let (address, server) = mock_dynamic(4, move |request| {
+            let body = request
+                .split("\r\n\r\n")
+                .nth(1)
+                .filter(|s| !s.is_empty())
+                .unwrap_or("null");
+            let value: Value = serde_json::from_str(body).unwrap();
+            if request.starts_with("POST /oauth/google/begin ") {
+                let mut url =
+                    url::Url::parse("https://accounts.google.com/o/oauth2/v2/auth").unwrap();
+                url.query_pairs_mut()
+                    .append_pair("state", &fixture_state)
+                    .append_pair("code_challenge", value["code_challenge"].as_str().unwrap())
+                    .append_pair("code_challenge_method", "S256")
+                    .append_pair("redirect_uri", DEFAULT_REDIRECT)
+                    .append_pair("response_type", "code")
+                    .append_pair("scope", &SCOPES.join(" "));
+                (
+                    200,
+                    json!({"protocol":1,"state":fixture_state,"capability":fixture_capability,"expires_in":600,"url":url.as_str()}),
+                )
+            } else if request.starts_with("POST /oauth/google/exchange ") {
+                assert!(request.to_lowercase().contains(&format!(
+                    "authorization: bearer {}",
+                    fixture_capability.to_lowercase()
+                )));
+                assert_eq!(value["state"], fixture_state);
+                assert_eq!(value["code_verifier"].as_str().unwrap().len(), 43);
+                let mut tokens = tokens("fixture-shared-access", Some("fixture-shared-refresh"));
+                tokens["refresh_proof"] = json!("prf1.fixture.proof");
+                (200, tokens)
+            } else if request.starts_with("GET /calendars?") {
+                let mut calendars = calendars();
+                calendars["items"][0]["summary"] = json!("\nPersonal\n");
+                (200, calendars)
+            } else {
+                assert!(request.starts_with("POST /oauth/google/refresh "));
+                assert_eq!(value["refresh_token"], "fixture-shared-refresh");
+                assert_eq!(value["refresh_proof"], "prf1.fixture.proof");
+                let mut tokens = tokens("fixture-renewed-access", Some("fixture-rotated-refresh"));
+                tokens["refresh_proof"] = json!("prf1.rotated.proof");
+                (200, tokens)
+            }
+        });
+        service.endpoints.broker = address.clone();
+        service.endpoints.calendars = format!("{address}/calendars");
+        let auth = service
+            .begin_link(
+                "",
+                "http://kitchen.local:8080/api/google/callback",
+                Some("shared"),
+                None,
+            )
+            .unwrap();
+        assert_eq!(state(&auth), state_value);
+        assert!(!auth.contains(&capability));
+        service
+            .finish_link(
+                &state_value,
+                None,
+                Some(&format!("ppr1_{}", "r".repeat(43))),
+                None,
+                "kitchen.local:8080",
+            )
+            .unwrap();
+        let public = service.public().unwrap();
+        let id = public["last_connected_account_id"].as_str().unwrap();
+        assert_eq!(public["accounts"][0]["label"], "Personal");
+        assert_eq!(public["accounts"][0]["connection_method"], "shared");
+        assert!(!public["configured"].as_bool().unwrap());
+        assert!(
+            service
+                .finish_link(
+                    &state_value,
+                    None,
+                    Some(&format!("ppr1_{}", "r".repeat(43))),
+                    None,
+                    "kitchen.local:8080"
+                )
+                .is_err()
+        );
+        service
+            .inner
+            .lock()
+            .unwrap()
+            .saved
+            .accounts
+            .get_mut(id)
+            .unwrap()
+            .expires_at = 0;
+        assert_eq!(service.access_token(id).unwrap(), "fixture-renewed-access");
+        let reopened =
+            Service::open(dir.path().join("google.json"), service.client.clone()).unwrap();
+        let inner = reopened.inner.lock().unwrap();
+        let account = &inner.saved.accounts[id];
+        assert_eq!(account.refresh_token, "fixture-rotated-refresh");
+        assert_eq!(account.refresh_proof.as_deref(), Some("prf1.rotated.proof"));
+        assert!(
+            !std::fs::read_to_string(dir.path().join("google.json"))
+                .unwrap()
+                .contains("fixture-")
+        );
+        for secret in [
+            "fixture-shared-access",
+            "fixture-shared-refresh",
+            "prf1.fixture.proof",
+            &capability,
+        ] {
+            assert!(!public.to_string().contains(secret));
+        }
+        assert_eq!(server.join().unwrap().len(), 4);
+    }
+
+    #[test]
+    fn shared_renewal_distinguishes_revocation_from_an_outage_and_redacts_provider_details() {
+        for (status, code, reauth) in [
+            (401, "reconnect_required", true),
+            (503, "service_unavailable", false),
+        ] {
+            let (directory, mut service) = service();
+            let (address, server) = mock(vec![(
+                status,
+                json!({"error":code,"message":"private-provider-detail fixture-shared-refresh"}),
+            )]);
+            service.endpoints.broker = address;
+            {
+                let mut inner = service.inner.lock().unwrap();
+                inner.saved.config = None;
+                inner.saved.accounts.insert(
+                    "google.fixture".into(),
+                    Account {
+                        id: "google.fixture".into(),
+                        label: "Work".into(),
+                        primary_id: "person@example.org".into(),
+                        access_token: "fixture-access".into(),
+                        refresh_token: "fixture-shared-refresh".into(),
+                        refresh_proof: Some("prf1.fixture.proof".into()),
+                        expires_at: 0,
+                        requires_reauth: false,
+                        calendars: vec![],
+                    },
+                );
+            }
+            let error = service
+                .access_token("google.fixture")
+                .unwrap_err()
+                .to_string();
+            assert!(
+                !error.contains("private-provider-detail")
+                    && !error.contains("fixture-shared-refresh")
+            );
+            assert_eq!(
+                service.public().unwrap()["accounts"][0]["requires_reauth"],
+                reauth
+            );
+            if reauth {
+                assert!(service.access_token("google.fixture").is_err());
+                let reopened =
+                    Service::open(directory.path().join("google.json"), service.client.clone())
+                        .unwrap();
+                assert_eq!(
+                    reopened.public().unwrap()["accounts"][0]["requires_reauth"],
+                    true
+                );
+            }
+            assert_eq!(server.join().unwrap().len(), 1);
+        }
     }
     fn tokens(access: &str, refresh: Option<&str>) -> Value {
         let mut value = json!({"access_token":access,"token_type":"Bearer","expires_in":3600,"scope":SCOPES.join(" ")});
@@ -1007,7 +1349,13 @@ mod tests {
         assert_eq!(service.access_token(id).unwrap(), "fixture-new-access");
         let saved = std::fs::read_to_string(dir.path().join("google.json")).unwrap();
         assert!(
-            saved.contains("fixture-rotated-refresh") && !saved.contains("\"fixture-refresh\"")
+            !saved.contains("fixture-rotated-refresh") && !saved.contains("fixture-client-secret")
+        );
+        let reopened =
+            Service::open(dir.path().join("google.json"), service.client.clone()).unwrap();
+        assert_eq!(
+            reopened.inner.lock().unwrap().saved.accounts[id].refresh_token,
+            "fixture-rotated-refresh"
         );
         #[cfg(unix)]
         {

@@ -85,20 +85,25 @@ displayed content from newer available data.
 These are the initial product integrations, not a commitment to implement all
 of them in the first engineering milestone.
 
-The agreed Google setup uses a privately supplied Web application OAuth client,
-with browser-only consent through a hosted HTTPS callback. The owner will deploy
-the callback container on their own Docker/Caddy VPS at
-`auth.paperphase.oddorbit.software`; the agent must not access that sensitive VPS.
-Each Pi keeps its client secret and tokens locally. The browser returns to the
-actual editor authority, with independent one-use states for separate Pis; no
-fixed hostname or inbound network connection to a Pi is required. Live consent
-and token renewal remain separate acceptance checks.
+The agreed Google setup leads with a shared Web application client hosted at
+`auth.paperphase.oddorbit.software`, so ordinary owners need no Cloud project.
+The owner deploys the Docker/Caddy service on their sensitive VPS themselves;
+the agent must not access it. The shared client secret stays there. Each Pi
+keeps its own tokens and PKCE proof, with one-use sessions/tickets returning the
+browser to that editor's actual authority. No fixed Pi hostname or inbound
+network connection is required. Token exchange and renewal pass transiently
+through the hosted service; calendar content goes directly from Google to Pi.
+Live shared consent/renewal and production verification are separate acceptance
+checks. Existing privately configured accounts retain their IDs and direct
+renewal, and reconnect uses their original method.
 
-A later Google setup UX pass must accept Google's downloaded Web application
-client JSON, validate it and save its credentials privately after explicit
-review. The owner supplies the real file directly to the application; synthetic
-fixtures are sufficient for agent development. The public relay, logs and
-release assets must not receive client JSON or token values.
+Advanced setup accepts Google's downloaded Web application client JSON,
+validates it and saves credentials privately after explicit review. The owner
+supplies the real file directly to the application; agent development uses
+synthetic fixtures. JSON, secrets, token values and renewal proofs stay out of
+status responses, logs, screenshots and release assets. A separately mounted
+operator client JSON and persistent signing key configure the hosted service;
+they do not belong in its build context. See [Google onboarding](google-onboarding.md).
 
 Calendar presentation must allow users to hide descriptions, locations, or event
 titles while retaining useful availability information. Apply the same privacy

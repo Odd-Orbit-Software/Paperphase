@@ -1,152 +1,213 @@
 # Google Calendar setup
 
-The hosted callback container belongs on the owner's VPS behind Caddy. The owner
-deploys it themselves; Paperphase does not require access to that VPS. Each Pi
-keeps its own Google credentials and linked accounts. The browser returns to the
-actual editor address, so its hostname does not have to be `paperphase`.
+Everyday owners use **Data sources → Google accounts → Connect with Google**.
+No Google Cloud project or client JSON is needed on their Pi. The shared service
+must first be deployed and configured by the Paperphase operator as below.
+Existing accounts made with a private client keep working; reconnect uses the
+same method they were originally connected with.
 
-## Deploy the callback
+## Connect a calendar
 
-Copy `services/google-oauth-callback` to the VPS. Point DNS for
-`auth.paperphase.oddorbit.software` at that VPS (only publish AAAA if IPv6 reaches
-Caddy). The supplied Compose file assumes Caddy also runs in Docker and is on an
-existing external network named `caddy`. Set `CADDY_NETWORK` to its real name.
+Open your editor on its local network, save/discard any layout or data-source
+form changes, then select **Connect with Google**. The account name is optional;
+Paperphase uses the primary calendar's label if you leave it blank. Google asks
+for calendar listing and event reading. Approve both read-only permissions.
 
-From the copied directory:
+Keep the Pi running and finish in this browser within ten minutes. Google
+returns through `auth.paperphase.oddorbit.software` to the editor address you
+started from. No fixed Pi hostname, inbound port or VPS-to-Pi connection is
+required. Stay on the same LAN/VPN. Allow browser local-network access if asked.
+A changed address, browser, Pi restart or expired attempt requires a fresh link.
+
+Choose **Choose a calendar**, then save its data source with your preferred
+calendar, timezone, event window and privacy settings. Starting from **Add data
+source → Google Calendar** returns directly to that form after linking, with
+the newly connected account selected. The agenda designs can then display it;
+the combined agenda includes enabled Google Calendar sources with source labels.
+Hidden titles, locations and descriptions are removed before caching.
+
+Use **Reconnect** when access expires or is revoked, or to refresh the calendar
+list. Choose the same Google account when reconnecting; use **Connect with
+Google** to add a different one. Remove the calendar sources using an account
+before **Disconnect**. Disconnect removes this Pi's credentials; revoke the
+Google grant separately in [Google Account connections](https://myaccount.google.com/connections).
+Cached events, layouts and backups are local copies and need separate removal.
+
+## Deploy the shared connection service
+
+The owner deploys the sensitive VPS themselves. Copy the supplied service
+bundle to `/opt/paperphase/google-oauth-callback` (or another chosen directory).
+For an **existing deployment**, keep its existing Compose directory and project
+name. Extract the new bundle into a staging directory, check `SHA256SUMS`, then
+copy the service sources/public files and shared override into that deployment.
+Preserve intentional edits to its base Compose file (including the owner's
+Caddy labels) and apply the shared override there. Use its existing `-p` project
+name if it was set explicitly; this updates the existing service instead of
+starting a second instance for the same hostname. Back up the current deployment
+files first. Both old private-client callbacks and the new shared protocol are
+supported by the updated service.
+
+For a fresh deployment, the archive contains one `google-oauth-callback` folder:
 
 ```sh
-CADDY_NETWORK=caddy docker compose up -d --build
+sudo mkdir -p /opt/paperphase
+sudo tar -xzf /tmp/paperphase-google-auth-onboarding.tar.gz -C /opt/paperphase
+cd /opt/paperphase/google-oauth-callback
+sha256sum -c SHA256SUMS
 ```
 
-Add the site's block from `Caddyfile.example` to the existing Caddy configuration
-and validate/reload it using the server's usual procedure. Caddy resolves
-`paperphase-auth:8080` over the shared Docker network; do not publish the
-container port publicly. The example disables this site's access logs because
-callback query strings contain authorisation codes. Ensure any upstream proxy
-also avoids retaining callback URLs, and avoid verbose HTTP debug logging.
+Point DNS for `auth.paperphase.oddorbit.software` at that VPS; publish AAAA only
+if IPv6 reaches Caddy. The base Compose file assumes Caddy shares an existing
+Docker network named `caddy`; change `CADDY_NETWORK` if necessary.
 
-If your existing Caddy uses **Caddy Docker Proxy**, add these service-level
-labels to `paperphase-auth` instead of adding a separate Caddyfile block:
+The shared service needs two private files **outside the checkout/build context**:
 
-```yaml
-labels:
-  caddy: auth.paperphase.oddorbit.software
-  caddy.reverse_proxy: "{{upstreams 8080}}"
-  caddy_ingress_network: caddy
-  caddy.log.output: discard
+- The downloaded JSON for the operator's Google **Web application** client.
+- A persistent signing key: 32 random bytes encoded as standard base64. Keep it
+  across restarts/rebuilds; losing it requires reconnecting shared accounts.
+
+Prepare them on the VPS, substituting your real downloaded file path:
+
+```sh
+sudo install -d -m 0700 /etc/paperphase-auth
+sudo install -o 1000 -g 1000 -m 0400 /your/private/web-client.json /etc/paperphase-auth/google-client.json
+sudo sh -c 'umask 077; openssl rand -base64 32 > /etc/paperphase-auth/broker-signing-key'
+sudo chown 1000:1000 /etc/paperphase-auth/broker-signing-key
+sudo chmod 0400 /etc/paperphase-auth/broker-signing-key
 ```
 
-Set `caddy_ingress_network` to the actual external network name if it differs
-from `caddy`. Caddy must also join that network. The proxy discovers the labels
-and creates the site automatically. Validate/start the edited Compose file with
-`docker compose config --quiet` and `docker compose up -d --build`.
+Generate the signing key **once**, not on every deployment. Back it up privately
+with the client JSON. The image runs as Node UID/GID 1000. Local Compose secrets
+are file mounts; do not rely on Compose `uid`/`mode` to change the host file's
+permissions. The root-only parent directory restricts host traversal while the
+mounted files are readable by the container's Node user.
 
-Check without any login parameters:
+From the service directory, set paths (no secret values) and validate/start:
+
+```sh
+export GOOGLE_CLIENT_JSON=/etc/paperphase-auth/google-client.json
+export BROKER_SIGNING_KEY=/etc/paperphase-auth/broker-signing-key
+export CADDY_NETWORK=caddy
+sudo --preserve-env=GOOGLE_CLIENT_JSON,BROKER_SIGNING_KEY,CADDY_NETWORK docker compose -f compose.yaml -f compose.shared.yaml config --quiet
+sudo --preserve-env=GOOGLE_CLIENT_JSON,BROKER_SIGNING_KEY,CADDY_NETWORK docker compose -f compose.yaml -f compose.shared.yaml up -d --build
+```
+
+The shared override includes Caddy Docker Proxy labels for the agreed domain,
+upstream port 8080 and discarded access logs. Preserve any other intentional
+local deployment settings when merging it. If you maintain a Caddyfile instead,
+use `Caddyfile.example`, validate/reload Caddy normally, and omit the discovery
+labels. Do not publish the container port publicly. Caddy must share its network.
+`TRUST_PROXY=true` uses the rightmost, validated `X-Forwarded-For` IP solely for
+short rate limits; enable it only behind the private Caddy network. The app never
+uses forwarded headers to choose its callback or Google endpoints.
+
+Disable callback URL logging at **every** proxy, including an upstream CDN, and
+avoid verbose HTTP debug logging. Query strings contain temporary Google codes
+on ingress. Request headers/bodies contain secrets during token exchange and
+renewal. The service itself does not log URLs, request bodies, tokens or user
+identifiers. It uses no persistent user database or calendar-content proxy.
+
+Check these URLs without login parameters:
 
 ```sh
 curl --fail https://auth.paperphase.oddorbit.software/healthz
+curl --fail https://auth.paperphase.oddorbit.software/oauth/google/config
 ```
 
-It should return `ok`. No volumes, Google credentials or Pi addresses belong in
-this container. If Caddy runs on the host instead, use a loopback-only published
-port and adjust its upstream; the supplied Docker-network upstream will not
-resolve from a host Caddy process.
+Health should return `ok`; config must report `"available":true` and
+`"protocol":1`. Health alone does **not** mean the shared client is configured.
+Open `/` and `/privacy` too. The public support link uses GitHub issues as the
+owner requested. Review the privacy copy against the actual hosting arrangement
+before publishing it. Restarting the service cancels in-flight ten-minute login
+sessions, but existing accounts can renew with the persistent signing key.
 
-## Create a Google OAuth client
+Running only `compose.yaml`, without the secret files, retains the old stateless
+callback for privately configured Pis. It reports shared access unavailable.
+It is not the shared onboarding deployment.
 
-1. Create/select a Google Cloud project and enable **Google Calendar API**.
-2. Configure Google Auth Platform branding/audience. For a personal test, use an
-   external audience in Testing and add every Google account you will link as a
-   test user. Workspace administrators may also restrict third-party access.
-3. Add these data-access scopes:
+## Set up the operator's Google client
+
+1. Create/select the appropriate Google Cloud project and enable **Google
+   Calendar API**. Keep development/testing and production projects separate.
+2. Configure Google Auth Platform branding/audience, with a real project support
+   email and owner contacts. For Testing, add the Google accounts you will test.
+   The public GitHub support page does not replace Google's required console
+   contacts. Workspace administrators may restrict third-party access.
+3. Add exactly these read-only scopes:
    - `https://www.googleapis.com/auth/calendar.calendarlist.readonly`
    - `https://www.googleapis.com/auth/calendar.events.readonly`
-4. Create an OAuth client with application type **Web application**. Set its
-   authorised redirect URI to exactly:
-   `https://auth.paperphase.oddorbit.software/oauth/google/callback`
-   There is no trailing slash. No Pi IP or hostname belongs in Google's redirect
-   list. Authorised JavaScript origins are unnecessary for this redirect flow.
-5. Save the client ID and client secret privately, and keep downloaded client
-   JSON outside this source checkout. Use synthetic JSON for development/tests.
-   `.paperphase/` is Git-ignored, but that does not prevent an assistant or other
-   tools from reading files there. An outside-project location reduces accidental
-   inclusion; enforced filesystem restrictions are needed to prohibit access.
-   The planned JSON importer will let you supply the real file directly to the
-   Pi; the current UI accepts the client ID and secret manually.
+4. Create a **Web application** OAuth client. Register exactly
+   `https://auth.paperphase.oddorbit.software/oauth/google/callback`, without a
+   trailing slash. No Pi IP, hostname or JavaScript origin is required.
+5. Download the client JSON privately to the VPS secret location above. It must
+   have a `web` object and include this redirect URI. Do not place real JSON in
+   source, release assets, a shared image or a public support issue.
+6. Configure the hosted homepage and `/privacy` URLs, owned domains and required
+   branding. Review Google's production verification requirements for the chosen
+   audience and Calendar scopes before broad distribution. This implementation
+   does not constitute Google approval. Until publishing is resolved, Testing
+   accounts can face short-lived grants, including the usual seven-day refresh
+   token expiry for these scopes.
 
-This initial implementation supports privately supplied clients. A shared
-public OAuth client, consent-screen domain ownership and Google verification
-for distribution require separate deployment/account review. In Google's
-Testing status, Calendar refresh tokens normally expire after seven days;
-reconnection is expected until the app's publishing arrangements are resolved.
+The client secret remains on the VPS. Pis receive their individual tokens, not
+the shared secret. Renewal passes the refresh token through the service over
+HTTPS. The Pi fetches events directly from Google; the VPS does not read events.
 
-## Configure the Pi and link accounts
+## Advanced: your own Google client
 
-Build/register the guest through `sh scripts/check.sh` and use the
-`calendar.google` entry in `plugins/bindings.example.json` with the service's
-existing registration file. Restart the service after adding its module.
+Owners who prefer a separate OAuth project can follow the client setup above
+and open **Advanced: use your own Google client** on their Pi. Import the Web
+client JSON, review its public client ID and registered callback, then select
+**Save Google setup**. Preview does not save credentials. Desktop/installed
+client JSON is rejected. A client file stays only in browser memory while the
+form is open; it is never stored in browser persistence or returned by the API.
+Use synthetic JSON for developer tests.
 
-Open the editor on the Pi's LAN using its real address, for example
-`http://kitchen-pi.local:8080` or `http://192.168.1.53:8080`. Save/discard layout
-and connection drafts before leaving for Google. Open **Data sources → Google
-accounts**, enter the client ID/secret and hosted callback URL, and save setup.
-A blank secret preserves a saved secret for the same client ID.
+Manual entry remains available. A blank secret keeps a saved secret only for
+the same client ID. **Connect using my client** starts the private-client flow;
+the primary **Connect with Google** button uses the shared service. Existing
+private accounts keep their stable IDs and direct-to-Google renewal. Disconnect
+private accounts before switching their client ID. Shared accounts do not block
+changing a separate private client. Nondefault callbacks must run a compatible
+legacy relay and match Google's registered redirect exactly.
 
-Enter an account label such as Personal or Work, select **Link Google account**,
-and grant both read-only permissions. Google redirects the browser through the
-public callback and back to the originating Pi. Stay on the same LAN/VPN, keep
-the service running, and complete the flow within ten minutes. If a browser
-requests local-network permission, allow access to your Pi. Changed addresses,
-restarts, denied permissions or an expired attempt require starting again.
+OAuth credentials are sensitive on the local network too. Use a trusted LAN/VPN
+for the editor and do not expose the editor publicly. Git ignore rules reduce
+accidental commits; they do not prevent local tools or assistants from reading
+files. Keep real secrets outside development checkouts.
 
-Add a **Google Calendar** connection, choose a linked account and calendar, set
-its display label, timezone/window and privacy options, then save. Repeat for
-other calendars or accounts. Fetching starts through the normal scheduler.
-The Calendar agenda template shows that connection; Combined calendar agenda
-shows all enabled Google connections with source labels. Existing component
-editing applies to both templates. Disable connections to exclude them from the
-combined agenda. Hidden title/location/description settings apply before caching.
+## Private state and rollback
 
-Use **Reconnect** after consent expires, the grant is revoked, or calendar
-membership changes. Remove an account's calendar connections before selecting
-**Disconnect**. To revoke the provider-side grant too, remove Paperphase's OAuth
-client access in the Google account's third-party connections settings.
+The account store is `workspace.google.json` beside the workspace. New writes
+use ChaCha20-Poly1305 authenticated encryption; its private 32-byte key is
+`workspace.google.key`. Both files use mode 0600. Existing plaintext stores are
+read and sealed on the next successful credential write. Cached calendar data
+continues to use the existing private workspace storage policy.
 
-Private credentials live beside the workspace as `workspace.google.json`; back
-it up privately with the workspace and connection cache. Avoid sharing any of
-these private files as diagnostics. No public API returns token/client-secret
-values. Account and calendar labels/IDs remain visible in the LAN editor.
+Back up the **whole private data directory**, including the key. A missing or
+wrong key cannot decrypt a sealed store. Do not regenerate it to repair a read
+failure: restore the matching backup instead. The update supervisor backs up
+and restores that directory together. Older builds cannot read sealed stores;
+manual downgrades require matching pre-upgrade data, not just an old executable.
+Never post these files as diagnostics. Public APIs return account/calendar
+labels and IDs, never client secrets, access/refresh tokens or renewal proofs.
 
-## Troubleshooting account linking
+## Troubleshooting and acceptance
 
-A failed callback shows a specific message when its Pi session is still known.
-The same guidance is available under **Data sources → Google accounts**. A new
-attempt clears the previous diagnostic. No credentials or provider payloads are
-included in these messages or the log's fixed failure codes.
+A known failed session shows fixed guidance without Google response bodies.
+Start a fresh attempt after an expiry/denial, approve both permissions, and use
+the same editor address. Private-client errors may require enabling Calendar
+API or checking client credentials. Shared-service errors require operator
+attention; everyday owners should not need to edit Google Cloud settings.
 
-- **Calendar API disabled:** enable Google Calendar API in the project that owns
-  the OAuth client, then try again. Consent can succeed before this API check.
-- **Permissions missing:** approve both calendar listing and event reading.
-- **OAuth client rejected:** check the Web application client ID and secret.
-- **Code/grant rejected, missing or expired attempt:** start a new attempt from
-  the same editor address, keep the Pi running and finish within ten minutes.
-- **Calendar access denied:** check account permissions and Workspace restrictions.
+Local mock tests and container smoke tests do not replace real Google consent.
+After deployment, separately verify consent, chosen calendar, a second account
+and Pi, renewal after access expiry, service restart, revocation/reconnect and
+Testing limits. Native Pi and physical display checks remain separate. No real
+shared-account consent/renewal is claimed by desktop tests.
 
-Older builds discarded callback errors. They cannot explain a previous attempt;
-retry once after updating to collect a safe diagnostic. A real account login is
-still needed to establish the cause; the credentials-only network probe does
-not validate Calendar API access or user consent.
-
-## Verification still required
-
-Desktop mocks do not replace a real Google login. After deployment, verify
-healthz, consent, a selected calendar, a second account/Pi, renewal after access
-expiry, revocation/reconnect and the seven-day Testing limit. Pi performance and
-physical display integration are separate checks; the service still uses the
-simulated display backend.
-
-Protocol references: [Google web-server OAuth](https://developers.google.com/identity/protocols/oauth2/web-server),
-[OAuth token expiry](https://developers.google.com/identity/protocols/oauth2),
-[Calendar events](https://developers.google.com/workspace/calendar/api/v3/reference/events/list),
-[Calendar list](https://developers.google.com/workspace/calendar/api/v3/reference/calendarList/list),
+References: [Google web-server OAuth](https://developers.google.com/identity/protocols/oauth2/web-server),
+[Google OAuth policies](https://developers.google.com/identity/protocols/oauth2/policies),
+[Calendar scopes](https://developers.google.com/workspace/calendar/api/auth),
+[Caddy proxy headers](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy#headers),
 [Caddy access logging](https://caddyserver.com/docs/caddyfile/directives/log).

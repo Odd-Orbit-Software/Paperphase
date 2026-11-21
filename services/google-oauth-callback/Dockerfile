@@ -1,6 +1,7 @@
 FROM node:24-alpine
 WORKDIR /app
-COPY --chown=node:node package.json server.mjs relay.mjs ./
+COPY --chown=node:node package.json server.mjs relay.mjs broker.mjs configuration.mjs public.mjs ./
+COPY --chown=node:node public ./public
 USER node
 ENV PORT=8080 NODE_ENV=production
 EXPOSE 8080

@@ -1,13 +1,14 @@
 // Stateless browser redirect. Tokens and OAuth client credentials stay on the Pi.
 const callbackPath = '/oauth/google/callback';
 const returnPath = '/api/google/callback';
-const headers = {
+export const secureHeaders = {
   'Cache-Control': 'no-store',
   'Pragma': 'no-cache',
   'Referrer-Policy': 'no-referrer',
   'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'; base-uri 'none'",
   'X-Content-Type-Options': 'nosniff',
 };
+const headers = secureHeaders;
 
 export function localReturn(value) {
   if (typeof value !== 'string' || value.length > 2048) throw new Error('Invalid return address');

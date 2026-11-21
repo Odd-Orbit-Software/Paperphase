@@ -9,6 +9,53 @@ Owner accepted the component designer and authorized its commit, merge to
 `main`, and GitHub push. This publication also includes the previously local
 UIUX redesign commit. Foundation version remains `0.1.0`.
 
+### Shared Google onboarding
+
+Merged/pushed the tested release branch to `main` at `a3c36bd`, then implemented
+this work on `google-onboarding`. Foundation version stays `0.1.0`.
+
+- Lead Google accounts with Connect with Google, optional account naming, two
+  read-only permissions and a public privacy link. Return to calendar creation
+  with the newly connected account selected. Reconnect targets the original
+  account/client method; dependent calendar sources must be removed before
+  disconnect. Mobile setup keeps the task ahead of the source list.
+- Extend the owner-operated callback with bounded, expiring shared sessions,
+  Pi-only capabilities, PKCE-bound one-use tickets and stateless HMAC renewal
+  proofs. Keep the confidential shared client/signing key on the VPS. Exchange
+  and renewal process tokens transiently; event reads remain direct Pi-to-Google.
+  Preserve the original private-client relay and stable account handles.
+- Seal local credential writes with ChaCha20-Poly1305 and a separate mode-0600
+  local key. Legacy stores remain readable and seal on their next successful
+  write. Whole-directory update backups retain the matching key. Document
+  plaintext legacy backups and manual downgrade compatibility limits.
+- Add Advanced Web client JSON preview/import with explicit save, registered
+  callback selection, masked secrets and no browser persistence. Ignore file
+  token/auth endpoints, reject installed clients and preserve manual setup.
+- Add script-free hosted help/privacy/recovery pages with GitHub issues support,
+  a Compose secret override and an allowlisted, checksummed container-source
+  bundle. Document upgrading the existing Compose project and Google operator
+  setup without accessing the owner's sensitive VPS or real client JSON.
+
+Verification: `sh scripts/check.sh` passed (221 Rust and 13 Python tests, Clippy,
+formatting and all nine Wasm builds); `pnpm --dir web build` passed; all 53
+Playwright tests passed on isolated port 8101. All 11 Node callback tests passed.
+Docker image build and read-only, network-isolated container checks passed with
+synthetic mounted secrets: health/readiness, public pages, callback denial,
+replay, invalid renewal, image secret exclusion and log redaction. Shared Compose
+validated and all 22 bundle entries/checksums were verified.
+
+Opened 13 desktop/mobile/state captures, including the owner's earlier 1858px
+width. The owner confirmed the flow is clear. A fresh independent Impeccable
+review accepted the captured UI and requested one PRODUCT.md truth correction;
+its verdict pass scored that fix resolved (`ship` at that scope). DESIGN.md and
+its token sidecar remain the incumbent authority. The source CSS hook was clean;
+public-page detection found only the approved paper palette, narrowly suppressed
+for those three HTML files. No unrelated findings were suppressed or left open.
+
+Shared VPS deployment, Google branding/verification, real shared consent and
+renewal, native Pi performance and optical panel validation remain pending.
+Existing live private-client acceptance is not evidence for the new shared flow.
+
 ### Center the physical Updating notice
 
 The owner confirmed the real GitHub update notice on the panel and requested

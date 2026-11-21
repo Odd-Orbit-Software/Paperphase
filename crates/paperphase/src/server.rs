@@ -566,6 +566,11 @@ pub fn run(
             .route("/api/connections", get(connections::list))
             .route("/api/google", get(google::status))
             .route("/api/google/config", put(google::configure))
+            .route(
+                "/api/google/config/import",
+                post(google::client_import::import)
+                    .layer(axum::extract::DefaultBodyLimit::max(32768)),
+            )
             .route("/api/google/begin", post(google::begin))
             .route(
                 "/api/google/accounts/{id}",

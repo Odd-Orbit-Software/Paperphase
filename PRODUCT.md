@@ -35,8 +35,10 @@ full refresh has been tested. Automatic physical updates remain planned.
 - Component rectangles do not overlap; an invalid placement restores the last
   valid position. Explicit save/discard and saved/pending/displayed distinctions
   must remain clear and accurate.
-- Calendar linking with a private Google OAuth client works. Shared public OAuth
-  and client JSON import remain planned; do not present them as implemented.
+- Calendar linking with a private Google OAuth client works. Shared Google
+  onboarding and explicit Web client JSON import are implemented and tested
+  locally on `google-onboarding`. Shared VPS deployment, Google verification,
+  real consent/renewal and native Pi acceptance remain separate pending checks.
 - Component design before placement is the next functional feature, separate from
   this review of current flows. Preserve its agreed scope in docs/planning.
 - Keep secrets masked and out of screenshots, logs, source assets and fixtures.
