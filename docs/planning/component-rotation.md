@@ -3,7 +3,7 @@
 Component rotation is available as **Show in turns**. The next display work
 follows foundation.4 (heavier default text and Update all).
 
-1. Combine selected RSS feeds into a short headline list. Keep the source
+1. Combined RSS headlines are implemented. Combine selected feeds into a short list. Keep the source
    visible beside each headline and reuse the feeds' existing polling schedules.
 2. Ship whole-display pages **with time-of-day scheduling in the same update**.
    Give pages an order and dwell time. Pin components such as a clock across

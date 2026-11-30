@@ -118,6 +118,7 @@ pub(super) fn merge_snapshots(
             .cloned()
     }));
     data.snapshots.extend(super::agenda::snapshots(store));
+    data.snapshots.extend(super::headlines::snapshots(store));
     data
 }
 
@@ -201,6 +202,13 @@ pub(super) async fn save(
         let settings = definition.resolve(&request.settings, previous.map(|connection| &connection.settings)).map_err(invalid)?;
         let connection = ConnectionConfig { id: id.clone(), connector_id: request.connector_id, label: request.label.trim().into(), enabled: request.enabled, poll_interval_secs: request.poll_interval_secs, settings };
         connection.validate(&app.connector_catalog).map_err(invalid)?;
+        // A group is presentation metadata. Keep the existing fetch, freshness
+        // and rate-limit state when moving a feed between headline lists.
+        let same_feed = connection.connector_id == "rss.headlines" && previous.is_some_and(|old| {
+            old.enabled == connection.enabled && old.poll_interval_secs == connection.poll_interval_secs
+                && old.settings.iter().filter(|(k,_)| k.as_str()!="headline_group")
+                    .eq(connection.settings.iter().filter(|(k,_)| k.as_str()!="headline_group"))
+        });
         let clear_calendar_cache = connection.connector_id == "calendar.google"
             && previous.is_some_and(|old| old.settings != connection.settings);
         if connection.connector_id == "calendar.google" {
@@ -217,7 +225,9 @@ pub(super) async fn save(
             updated.connections.push(connection);
         }
         updated.revision = store.revision.checked_add(1).ok_or_else(|| internal("connection revision exhausted"))?;
-        updated.data.entry(id.clone()).or_default().reconfigure(updated.revision, (app.clock)(), request.enabled);
+        if !same_feed {
+            updated.data.entry(id.clone()).or_default().reconfigure(updated.revision, (app.clock)(), request.enabled);
+        }
         if clear_calendar_cache {
             let cache = updated.data.get_mut(&id).expect("configured above");
             cache.snapshot = None;

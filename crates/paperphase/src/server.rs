@@ -34,6 +34,7 @@ mod connections;
 mod designs;
 mod fetching;
 mod google;
+mod headlines;
 mod reference;
 mod rotation;
 mod scheduling;

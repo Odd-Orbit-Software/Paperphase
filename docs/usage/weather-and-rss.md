@@ -75,6 +75,20 @@ feeds show the normal empty state. Errors retain old headlines with a stale-data
 indicator. Feeds over 64 KiB, RSS 1.0/RDF, non-UTF-8 encodings, DTDs, and feeds
 requiring authentication/redirects are unsupported in this version.
 
+## Combine headlines from several feeds
+
+In **Data sources**, open each RSS or Atom connection you want to include.
+Give them the same **Combined headline group** name, enable them and save.
+For example, use *Morning news* for two local papers and a broadcaster.
+In the display editor, add **Combined headlines** from any feed in that group.
+That connection's **Headlines to show** setting controls the list length.
+
+The list shows the publisher beside each title. Dated stories appear newest
+first. Undated stories follow in feed order, taking turns across feeds.
+A missing feed is marked on the display while available stories stay visible.
+Leave the group field blank to keep a feed out of combined lists. Existing
+single-feed components still show their own feed.
+
 ## Components show no data
 
 Check the connection's fetch status before changing component bindings:

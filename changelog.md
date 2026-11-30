@@ -25,6 +25,18 @@ raster output, update planning and rollback, the embedded editor build, Google
 callback tests and the browser suite. Panel readability and a multi-package
 update on the owner's Pi still need physical verification.
 
+### Foundation.5 combined RSS headlines
+
+The RSS connection form accepts a group name. The Combined headlines template
+merges enabled group members' caches, includes publisher labels and limits the
+number of stories using the bound feed's setting. Changing only the group keeps
+the connection's existing data, fetch state and deadlines. The host can run the
+template with the RSS plugin already installed on the Pi.
+
+Coverage includes RSS and Atom date ordering, duplicate links, missing sources,
+empty successful feeds, and placing the group template in the editor. Physical
+readability and the owner's actual feeds still need a device check.
+
 ### Shared Google onboarding
 
 Merged/pushed the tested release branch to `main` at `a3c36bd`, then implemented

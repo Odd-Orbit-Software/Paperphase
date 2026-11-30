@@ -860,3 +860,23 @@ test('Google linking retains an unsaved layout instead of navigating away', asyn
   await expect(page.getByLabel('Text',{exact:true}).first()).toHaveValue('Retain this layout draft');
   expect((await (await request.get('/api/state')).json()).revision).toBe(before.revision);
 });
+
+test('a saved RSS group provides a combined headline template on the display', async ({page,request}) => {
+  await page.goto('/');
+  await page.getByRole('button',{name:'Data sources',exact:true}).click();
+  await page.getByRole('button',{name:'Configure Local headlines',exact:true}).click();
+  await page.getByLabel('Combined headline group',{exact:true}).fill('Morning news');
+  await page.getByRole('checkbox',{name:'Enabled',exact:true}).check();
+  await page.getByRole('button',{name:'Save connection',exact:true}).click();
+  await expect(page.locator('[data-fetch-id="rss.browser"]')).toContainText('Last fetched');
+  await page.getByRole('button',{name:'Back to display',exact:true}).click();
+  await page.getByRole('button',{name:'Edit layout',exact:true}).click();
+  await insertComponent(page,'Add Combined headlines from Local headlines');
+  await page.getByRole('button',{name:'Save to display',exact:true}).click();
+  await expect(page.getByRole('button',{name:'Edit layout',exact:true})).toBeVisible();
+  const state=await (await request.get('/api/state')).json();
+  const component=state.layout.components.find((c: {label?:string})=>c.label==='Local headlines · Combined headlines');
+  expect(component.blocks[1].source.binding).toMatchObject({connection_id:'rss.browser',dataset_id:'combined-headlines'});
+  const preview=await (await request.post('/api/preview',{data:state.layout})).json();
+  expect(preview.components.find((c:{id:string})=>c.id===component.id).state).toBe('fresh');
+});

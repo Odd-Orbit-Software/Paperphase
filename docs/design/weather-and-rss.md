@@ -156,6 +156,20 @@ are not implemented. Publisher access/attribution requirements still apply.
 Format references: [RSS 2.0](https://www.rssboard.org/rss-specification) and
 [Atom](https://www.rfc-editor.org/rfc/rfc4287).
 
+### Combined headlines
+
+The host derives a `combined-headlines` snapshot for each enabled RSS connection
+with a group name. Members share their most recent cached headlines. Publication
+times in RSS or Atom format sort newest first. Feed position breaks ties and
+interleaves undated items. Matching article URLs (ignoring fragments) appear
+once. Items without a URL use their normalised title for deduplication.
+
+The bound connection sets the one-to-five headline limit. The earliest source
+expiry controls the group's stale status. An unavailable member marks partial
+results, and an entirely empty, successful group shows “No headlines”. Group
+membership and templates ship in the host, using fields already emitted by
+the RSS Wasm plugin. The group performs no network requests.
+
 ## Startup diagnostics
 
 Templates remain available without an executable module, so an offline layout

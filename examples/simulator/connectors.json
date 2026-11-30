@@ -829,6 +829,15 @@
             "max": 5,
             "default": 3
           }
+        },
+        {
+          "id": "headline_group",
+          "label": "Combined headline group",
+          "help": "Use the same group name on feeds you want to read together. Leave blank for a standalone feed.",
+          "input": {
+            "type": "text",
+            "max_bytes": 64
+          }
         }
       ],
       "templates": [
@@ -873,6 +882,49 @@
               }
             ],
             "label": "Headlines"
+          }
+        },
+        {
+          "id": "rss-combined-headlines",
+          "name": "Combined headlines",
+          "component": {
+            "id": "rss-combined-headlines",
+            "rect": {
+              "x": 0,
+              "y": 0,
+              "width": 432,
+              "height": 176
+            },
+            "padding": 8,
+            "gap": 4,
+            "border": true,
+            "content_layout": "flow",
+            "blocks": [
+              {
+                "id": "heading",
+                "source": {
+                  "kind": "literal",
+                  "text": "COMBINED HEADLINES"
+                },
+                "font_size": 11,
+                "overflow": "wrap"
+              },
+              {
+                "id": "headlines",
+                "source": {
+                  "kind": "field",
+                  "binding": {
+                    "connection_id": "template",
+                    "dataset_id": "combined-headlines",
+                    "field_id": "summary",
+                    "row": 0
+                  }
+                },
+                "font_size": 14,
+                "overflow": "wrap"
+              }
+            ],
+            "label": "Combined headlines"
           }
         }
       ]
