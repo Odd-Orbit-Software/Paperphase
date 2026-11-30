@@ -24,6 +24,8 @@ pub(super) struct ConnectionStore {
     pub(super) origin_deadlines: BTreeMap<String, u64>,
     #[serde(skip)]
     pub(super) dirty: bool,
+    #[serde(skip)]
+    pub(super) uninstalled: BTreeSet<String>,
 }
 impl Default for ConnectionStore {
     fn default() -> Self {
@@ -34,6 +36,7 @@ impl Default for ConnectionStore {
             data: BTreeMap::new(),
             origin_deadlines: BTreeMap::new(),
             dirty: false,
+            uninstalled: Default::default(),
         }
     }
 }
@@ -117,13 +120,29 @@ pub(super) fn merge_snapshots(
             .chain(&state.additional_snapshots)
             .cloned()
     }));
-    data.snapshots.extend(super::agenda::snapshots(store));
-    data.snapshots.extend(super::headlines::snapshots(store));
+    if !store.uninstalled.contains("calendar.google") {
+        data.snapshots.extend(super::agenda::snapshots(store));
+    }
+    if !store.uninstalled.contains("rss.headlines") {
+        data.snapshots.extend(super::headlines::snapshots(store));
+    }
+    data.snapshots.retain(|snapshot| {
+        !store
+            .connections
+            .iter()
+            .any(|c| c.id == snapshot.connection_id && store.uninstalled.contains(&c.connector_id))
+    });
     data
 }
 
 pub(super) async fn catalog(State(app): State<Shared>) -> Json<ConnectorCatalog> {
-    Json(app.connector_catalog.clone())
+    let mut catalog = app.connector_catalog.clone();
+    if app.updates.is_some() {
+        catalog
+            .connectors
+            .retain(|c| app.executors.as_ref().is_some_and(|r| r.supports(&c.id)));
+    }
+    Json(catalog)
 }
 
 fn public_connection(connection: &ConnectionConfig, catalog: &ConnectorCatalog) -> Value {
@@ -195,6 +214,7 @@ pub(super) async fn save(
         let mut store = app.connections.lock().await;
         if request.base_revision != store.revision { return Err(conflict()); }
         let previous = store.connections.iter().find(|connection| connection.id == id);
+        if app.updates.is_some() && !app.executors.as_ref().is_some_and(|r|r.supports(&request.connector_id)) {return Err(invalid("Install the plugin before configuring its sources."));}
         if app.snapshots.snapshots.iter().any(|snapshot| snapshot.connection_id == id) { return Err(invalid("connection id conflicts with a fixture source")); }
         if app.snapshots.snapshots.len() + store.connections.len() + usize::from(previous.is_none()) > 256 { return Err(invalid("snapshot source limit exceeded")); }
         if previous.is_some_and(|old| old.connector_id != request.connector_id) { return Err(invalid("an existing connection cannot change connector type")); }

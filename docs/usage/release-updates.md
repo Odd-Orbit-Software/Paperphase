@@ -37,6 +37,56 @@ state schema 1, updater protocol 1 and `paperphase_v0`; incompatible migrations
 are rejected. Native Linux GNU aarch64 and x86_64 builds require a compatible
 loader; the capability preflight rejects an executable that cannot run here.
 
+## Install or uninstall a plugin
+
+Open **Device → Plugins → Add plugin**. Choose an official release or enter the
+public GitHub repository that publishes the plugin. Enable **Include experimental
+releases** for foundation-era QR releases. Review the release, requested access
+and publisher. For an external repository, compare the SHA-256 fingerprint with
+one obtained separately from the publisher, then enter it to confirm. Install,
+wait for the healthy restart and return to **Plugins → Add data source**.
+
+**Uninstall** lists affected sources, layout components and saved designs.
+Confirm to remove the runtime binding and updater target. Saved source settings
+(including secrets) and placements stay on the Pi. **Update all** skips removed
+plugins. Choose **Reinstall** to browse the original repository and restore
+access to those sources.
+
+### Upgrade an existing supervisor for foundation.11
+
+Install the **foundation.11 host** through **Device → Updates** first. Wait
+for the update to finish and reload the editor. If **Device → Plugins** asks
+for a supervisor upgrade, use SSH once. The following commands match the
+managed ARM64 installation at `/home/pmck/paperphase-test`. Run them with
+the updater idle. They only replace the bootstrap supervisor. Fresh installs
+from the foundation.11 bootstrap already include it.
+
+```sh
+set -eu
+install_dir=/home/pmck/paperphase-test
+work=$(mktemp -d)
+cd "$work"
+release=https://github.com/Odd-Orbit-Software/Paperphase/releases/download/v0.1.0-foundation.11
+archive=paperphase-bootstrap-aarch64-unknown-linux-gnu.tar.gz
+curl -fL --retry 3 -O "$release/$archive"
+curl -fL --retry 3 -O "$release/SHA256SUMS"
+grep -F "  $archive" SHA256SUMS | sha256sum --check
+tar -xzf "$archive" paperphase/bootstrap/paperphase-update-agent
+agent="$install_dir/bootstrap/paperphase-update-agent"
+sudo install -m 0755 paperphase/bootstrap/paperphase-update-agent "$agent.foundation11-new"
+sudo cp -p --no-clobber "$agent" "$agent.before-foundation11"
+sudo systemctl stop paperphase.service
+sudo mv -f "$agent.foundation11-new" "$agent"
+sudo systemctl start paperphase.service
+systemctl is-active paperphase.service
+```
+
+Open **Device → Plugins** again. If the upgraded supervisor fails to start,
+before making any plugin changes restore the saved executable with
+`sudo cp -p "$agent.before-foundation11" "$agent"` while the service is
+stopped, then start the service. After changing registrations, keep using a
+plugin-aware supervisor so it can recover the active registry.
+
 ## One-time setup for existing development images
 
 Factory images should include this setup. Existing manually deployed images
@@ -241,3 +291,35 @@ Desktop package/process/browser checks, real GitHub discovery, uploaded-package
 activation, Pi execution and optical checks are separate evidence. Current
 results are recorded in [the update design](../design/release-updates.md) and
 `changelog.md`; unperformed checks must not be inferred from a working simulator.
+
+## Publish a third-party plugin catalog
+
+Publish `paperphase-plugins.json` at the root of your GitHub repository's default
+branch. Use the same repository spelling in the signed package. An index can
+list multiple plugins under one Ed25519 public key. For example:
+
+```json
+{
+  "schema_version": 1,
+  "key_id": "example-release",
+  "public_key": "BASE64_RAW_ED25519_PUBLIC_KEY",
+  "plugins": [{
+    "definition": {
+      "id": "example.message", "name": "Message", "description": "A local message",
+      "min_poll_secs": 60, "default_poll_secs": 3600, "settings": []
+    },
+    "source_url": null
+  }]
+}
+```
+
+Save the matching entry from `plugins` as `plugin.json`. Set `source_url`
+to a fixed HTTPS endpoint if the guest needs network access. The connector
+definition uses the existing settings and component template schema. Use the
+packager with `--repository OWNER/REPO --plugin example.message=plugin.wasm
+--contract example.message=plugin.json` and your own signing key. Publish the
+resulting `example.message.ppkg` on a GitHub release, preferably tagged
+`plugin-example.message-v1.0.0`. Publish the SHA-256 fingerprint of the
+**decoded public key bytes** through an independent channel. The Pi checks the
+signed contract on install and every update. Preserve the approved contract
+and signing key when publishing compatible upgrades.

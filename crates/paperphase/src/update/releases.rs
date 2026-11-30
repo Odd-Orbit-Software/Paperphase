@@ -439,6 +439,27 @@ pub fn check_many(
     Ok(discovery)
 }
 
+/// Retrieve a public repository's plugin index using GitHub's raw contents representation.
+pub fn plugin_index(repository: &str) -> Result<Option<crate::update::plugins::Index>> {
+    ensure!(
+        package::repository_valid(repository),
+        "invalid GitHub repository"
+    );
+    let url = Url::parse(&format!(
+        "https://api.github.com/repos/{repository}/contents/paperphase-plugins.json"
+    ))?;
+    let client = paperphase_runtime::shared_http_client(Duration::from_secs(20))
+        .map_err(|e| anyhow::anyhow!("{e:#}"))?;
+    let response = client
+        .get(url)
+        .header("accept", "application/vnd.github.raw+json")
+        .send()?;
+    if response.status() == reqwest::StatusCode::NOT_FOUND {
+        return Ok(None);
+    }
+    bounded_json(response).map(Some)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

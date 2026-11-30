@@ -33,7 +33,15 @@ Keep existing connector entries. A managed installation also needs a plugin
 target in its supervisor inventory to receive independent QR package updates.
 See the [installation and update guide](release-updates.md).
 
-### Register QR on the existing managed Pi
+### Install QR from the editor
+
+On foundation.11 with the upgraded supervisor, open **Device → Plugins → Add
+plugin**, include experimental releases and install **QR code** from the
+official catalog. After the restart choose **Add data source**. The
+[plugin manager and supervisor guide](release-updates.md#install-or-uninstall-a-plugin)
+covers removal, reinstall and the one-time supervisor upgrade.
+
+### Register QR manually on older managed installations
 
 1. Install **Paperphase foundation.8** in **Device → Updates** first. Wait for
    the supervisor to report that the application is healthy.

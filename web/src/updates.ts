@@ -23,6 +23,8 @@ export class UpdatePanel {
   private reconnecting=false;
   private packageInput=el('input');
   constructor(private root:HTMLElement,private hooks:Hooks){}
+  includeExperimental(){return this.experimental;}
+  setExperimental(value:boolean){this.experimental=value;}
   inProgress(){return this.starting||!!this.state?.batch?.continuing||!!this.state?.job&&(!this.state.job.finished||this.state.job.phase==='recovery_required');}
   isReconnecting(){return this.reconnecting&&this.inProgress();}
   open(){this.visible=true;this.render();void this.poll();}

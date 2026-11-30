@@ -75,7 +75,7 @@ fn version(tag: &str, target: &Target) -> Option<Version> {
     Version::parse(value).ok()
 }
 
-fn latest<'a>(
+pub(super) fn latest<'a>(
     list: &'a [Release],
     target: &Target,
     installed: Option<&package::Manifest>,

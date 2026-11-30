@@ -117,6 +117,7 @@ impl Manifest {
                 BTreeSet::from_iter(
                     [
                         "plugin.wasm",
+                        "plugin.json",
                         "icons.json",
                         "icons-16.png",
                         "icons-24.png",

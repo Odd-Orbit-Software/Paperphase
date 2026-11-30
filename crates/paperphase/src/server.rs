@@ -285,23 +285,41 @@ pub fn run(
         &saved.layout,
         display_file,
     )?);
-    let connector_catalog: ConnectorCatalog = if let Some(path) = connector_definitions {
+    let mut connector_catalog: ConnectorCatalog = if let Some(path) = connector_definitions {
         read_json(&path)?
     } else {
         serde_json::from_str(include_str!("../../../examples/simulator/connectors.json"))?
     };
+    let active_plugins = update_service
+        .as_ref()
+        .map(|s| s.config.active())
+        .transpose()?
+        .unwrap_or_default()
+        .plugins;
+    for record in active_plugins.values() {
+        if let Some(contract) = &record.contract {
+            contract.validate()?;
+            connector_catalog
+                .connectors
+                .push(contract.definition.clone());
+        }
+    }
     connector_catalog.validate()?;
     let mut connection_store = if connections_file.try_exists()? {
         read_json(&connections_file)?
     } else {
         connections::ConnectionStore::default()
     };
+    connection_store.uninstalled = active_plugins
+        .iter()
+        .filter(|(_, r)| !r.installed)
+        .map(|(id, _)| id.clone())
+        .collect();
     connections::validate_store(&connection_store, &connector_catalog)?;
-    let executors = connector_bindings
-        .as_deref()
-        .map(|path| {
+    let executors = (connector_bindings.is_some() || !active_plugins.is_empty())
+        .then(|| {
             fetching::Registry::load_managed(
-                path,
+                connector_bindings.as_deref(),
                 &connector_catalog,
                 update_service.as_ref().map(|s| &s.config),
             )
@@ -491,6 +509,10 @@ pub fn run(
                     )
                 }),
             )
+            .route("/api/plugins", get(updates::plugins::inventory))
+            .route("/api/plugins/catalog", post(updates::plugins::catalog))
+            .route("/api/plugins/install", post(updates::plugins::install))
+            .route("/api/plugins/uninstall", post(updates::plugins::uninstall))
             .route("/api/updates", get(updates::status))
             .route("/api/updates/check", post(updates::check))
             .route("/api/updates/install-all", post(updates::install_all))
@@ -752,7 +774,7 @@ async fn same_origin(State(app): State<Shared>, request: Request, next: Next) ->
 async fn state(State(app): State<Shared>) -> Json<serde_json::Value> {
     let ws = app.workspace.lock().await;
     Json(json!({
-        "revision": ws.saved.revision, "layout": ws.saved.layout, "refresh_settings": ws.saved.refresh_settings,
+        "software_generation":app.updates.as_ref().map(|u|u.generation), "revision": ws.saved.revision, "layout": ws.saved.layout, "refresh_settings": ws.saved.refresh_settings,
         "displayed_revision": ws.displayed_revision,
         "updating":ws.maintenance.is_some()||app.updates.as_ref().is_some_and(|s|s.holding_startup()),
         "displayed_page": ws.rotations.shown_page(), "rotation_epoch": ws.rotations.epoch(), "rotations": ws.rotations.status(&ws.saved.layout, tokio::time::Instant::now(), (app.clock)()),

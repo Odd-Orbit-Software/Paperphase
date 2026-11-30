@@ -37,6 +37,8 @@ pub struct Installation {
 #[serde(deny_unknown_fields)]
 pub struct Active {
     pub generation: u64,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub plugins: BTreeMap<String, super::plugins::PluginRecord>,
     pub slots: BTreeMap<String, Slot>,
 }
 #[derive(Clone, Deserialize, Serialize)]
@@ -223,7 +225,7 @@ impl Installation {
         let id: String = read(&current)?;
         let job: Job = read(&self.job_dir(&id)?.join("job.json"))?;
         ensure!(
-            job.schema_version == 1 && job.id == id && self.targets.contains_key(&job.target),
+            job.schema_version == 1 && job.id == id && identifier(&job.target),
             "invalid update transaction"
         );
         Ok(Some(job))
@@ -245,6 +247,18 @@ impl Installation {
             self.targets.contains_key(target),
             "unknown installed update target"
         );
+        self.begin_job(target, prepare)
+    }
+    pub fn start_plugin_job(&self, target: &str, change: &super::plugins::Change) -> Result<Job> {
+        ensure!(
+            identifier(target) && target != "application",
+            "invalid plugin ID"
+        );
+        self.begin_job(target, |dir| {
+            persist(&dir.join("plugin-change.json"), change)
+        })
+    }
+    fn begin_job(&self, target: &str, prepare: impl FnOnce(&Path) -> Result<()>) -> Result<Job> {
         ensure!(
             self.job()?
                 .is_none_or(|j| j.phase.terminal() && j.phase != Phase::RecoveryRequired),

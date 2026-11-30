@@ -84,14 +84,47 @@ impl Registry {
     }
     #[cfg(test)]
     pub(super) fn load(path: &Path, catalog: &ConnectorCatalog) -> Result<Self> {
-        Self::load_managed(path, catalog, None)
+        Self::load_managed(Some(path), catalog, None)
     }
     pub(super) fn load_managed(
-        path: &Path,
+        input: Option<&Path>,
         catalog: &ConnectorCatalog,
         managed: Option<&paperphase::update::store::Installation>,
     ) -> Result<Self> {
-        let file: RegistrationFile = super::read_json(path)?;
+        let path = input.unwrap_or(Path::new("."));
+        let mut file: RegistrationFile = match input {
+            Some(path) => super::read_json(path)?,
+            None => RegistrationFile {
+                schema_version: 1,
+                bindings: vec![],
+            },
+        };
+        if let Some(config) = managed {
+            for (id, record) in &config.active()?.plugins {
+                if !record.installed {
+                    file.bindings.retain(|entry| &entry.connector_id != id);
+                    continue;
+                }
+                if file.bindings.iter().any(|entry| &entry.connector_id == id) {
+                    continue;
+                }
+                let mut value = if let Some(contract) = &record.contract {
+                    serde_json::json!({"connector_id":id,"offline":contract.source_url.is_none(),"source_url":contract.source_url,"stale_after_secs":3600})
+                } else {
+                    let mut builtin = paperphase::update::plugins::official_binding(id)
+                        .context("missing operator binding")?;
+                    builtin.as_object_mut().unwrap().remove("icon_manifest");
+                    if let Some(reference) = builtin.get_mut("reference_archive") {
+                        reference["cache"] = serde_json::json!(
+                            config.data_dir.join("reference").join(format!("{id}.json"))
+                        );
+                    }
+                    builtin
+                };
+                value["wasm"] = serde_json::json!(record.target.baseline);
+                file.bindings.push(serde_json::from_value(value)?);
+            }
+        }
         ensure!(
             file.schema_version == 1 && file.bindings.len() <= 32,
             "invalid registration version or binding count"

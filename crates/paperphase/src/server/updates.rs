@@ -1,5 +1,6 @@
 //! Owner update API and display hand-off. Activation belongs to the independent agent.
 mod batch;
+pub(super) mod plugins;
 use super::{ApiError, ApiResult, Shared, internal, invalid, scheduling};
 use anyhow::{Context, Result, ensure};
 use axum::{
@@ -21,8 +22,10 @@ use tokio::sync::Mutex;
 pub(super) struct Service {
     pub config: Installation,
     pub launch_id: String,
+    pub generation: u64,
     hold: Option<String>,
     start: Mutex<()>,
+    offers: Mutex<std::collections::BTreeMap<String, plugins::Offer>>,
 }
 impl Service {
     pub fn from_environment() -> Result<Option<Arc<Self>>> {
@@ -30,7 +33,8 @@ impl Service {
             return Ok(None);
         };
         let path = PathBuf::from(path);
-        let config = Installation::load(&path)?;
+        let baseline = Installation::load(&path)?;
+        let config = baseline.effective(&baseline.active()?)?;
         config.init()?;
         let hold = std::env::var("PAPERPHASE_UPDATE_HOLD").ok();
         ensure!(
@@ -38,10 +42,12 @@ impl Service {
             "invalid supervisor launch transaction"
         );
         Ok(Some(Arc::new(Self {
+            generation: config.active()?.generation,
             config,
             launch_id: std::env::var("PAPERPHASE_LAUNCH_ID").unwrap_or_default(),
             hold,
             start: Mutex::new(()),
+            offers: Default::default(),
         })))
     }
     pub fn holding_startup(&self) -> bool {
@@ -233,7 +239,10 @@ async fn finish(
     let work = Arc::clone(&service);
     let mut copy = job.clone();
     let result=tokio::task::spawn_blocking(move||->Result<Job>{
-        let target=work.config.targets.get(&copy.target).context("unknown update target")?;
+        if matches!(work.config.plugin_change(&copy)?,Some(paperphase::update::plugins::Change::Uninstall)){
+            copy.phase=Phase::WaitingForDisplay;copy.message="Preparing to uninstall the plugin…".into();work.config.save_job(&copy)?;return Ok(copy);
+        }
+        let target=&work.config.candidate(&copy)?;
         let path=work.config.job_dir(&copy.id)?.join("package.ppkg");
         let mut selected_tag=None;
         if let Some(bytes)=upload {std::fs::write(&path,&bytes)?;}
@@ -247,6 +256,7 @@ async fn finish(
         let temp=tempfile::tempdir_in(work.config.job_dir(&copy.id)?)?;
         let manifest=package::extract(&path,temp.path(),&target.trusted_keys,&target.repository,selected_tag.as_deref(),&target.target)?;
         agent::validate_payload(&manifest,temp.path())?;
+        work.config.check_plugin_contract(&copy,temp.path())?;
         copy.manifest=Some(manifest);copy.phase=Phase::WaitingForDisplay;copy.message="Waiting for the display to confirm the Updating screen…".into();work.config.save_job(&copy)?;Ok(copy)
     }).await;
     let result = match result {
@@ -291,7 +301,7 @@ async fn finish(
 }
 pub(super) async fn health(State(app): State<Shared>) -> Json<Value> {
     Json(
-        json!({"ready":true,"pid":std::process::id(),"launch_id":app.updates.as_ref().map(|u|u.launch_id.as_str()).unwrap_or(""),"version":env!("CARGO_PKG_VERSION")}),
+        json!({"plugins":app.connector_catalog.connectors.iter().filter(|d|app.executors.as_ref().is_some_and(|r|r.supports(&d.id))).map(|d|&d.id).collect::<Vec<_>>(),"ready":true,"pid":std::process::id(),"launch_id":app.updates.as_ref().map(|u|u.launch_id.as_str()).unwrap_or(""),"version":env!("CARGO_PKG_VERSION")}),
     )
 }
 

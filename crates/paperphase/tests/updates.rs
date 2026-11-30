@@ -503,3 +503,164 @@ fn installed_plugin_updates_keep_host_grants_and_cached_data_then_run_the_new_wa
         std::thread::sleep(Duration::from_millis(100));
     }
 }
+
+#[test]
+fn third_party_install_pins_contract_across_updates_and_uninstall() {
+    use paperphase::update::plugins::{Change, Contract, PluginRecord};
+    let managed = Managed::start();
+    let config = managed.installation();
+    let directory = managed.directory.path().join("external");
+    fs::create_dir(&directory).unwrap();
+    let key =
+        ring::signature::Ed25519KeyPair::generate_pkcs8(&ring::rand::SystemRandom::new()).unwrap();
+    let pair = ring::signature::Ed25519KeyPair::from_pkcs8(key.as_ref()).unwrap();
+    let id = "fixture.external";
+    let contract:Contract=serde_json::from_value(json!({"definition":{"id":id,"name":"Fixture","description":"An offline test","min_poll_secs":1,"default_poll_secs":3600,"settings":[]},"source_url":null})).unwrap();
+    let target = InstalledTarget {
+        label: "Fixture".into(),
+        repository: "separate/publisher".into(),
+        trusted_keys: std::collections::BTreeMap::from([(
+            "external-key".into(),
+            STANDARD.encode(pair.public_key().as_ref()),
+        )]),
+        target: Target::Plugin {
+            connector_id: id.into(),
+            abi: package::PLUGIN_ABI.into(),
+        },
+        baseline: directory.join("unused.wasm"),
+    };
+    let record = PluginRecord {
+        baseline_binding: false,
+        installed: true,
+        target: target.clone(),
+        contract: Some(contract.clone()),
+    };
+    let bundle = |version: &str, descriptor: &Contract| {
+        let files = [
+            ("plugin.wasm", plugin_wasm(24)),
+            ("plugin.json", serde_json::to_vec(descriptor).unwrap()),
+        ];
+        let entries = files
+            .iter()
+            .map(|(name, data)| {
+                fs::write(directory.join(name), data).unwrap();
+                package::Entry {
+                    name: name.to_string(),
+                    bytes: data.len() as u64,
+                    sha256: package::sha256(data),
+                }
+            })
+            .collect();
+        let manifest = Manifest {
+            schema_version: 1,
+            repository: target.repository.clone(),
+            release: format!("plugin-{id}-v{version}"),
+            version: version.into(),
+            build: version.into(),
+            state_schema: 1,
+            update_protocol: 1,
+            target: target.target.clone(),
+            files: entries,
+        };
+        let path = directory.join(format!("{version}.ppkg"));
+        package::write(&manifest, "external-key", key.as_ref(), &directory, &path).unwrap();
+        (manifest, path)
+    };
+    let (manifest, path) = bundle("1.0.0", &contract);
+    // Stand in for a catalog download; the real supervisor independently verifies these bytes.
+    let mut job = config
+        .start_plugin_job(
+            id,
+            &Change::Install {
+                record: Box::new(record),
+            },
+        )
+        .unwrap();
+    fs::copy(path, config.job_dir(&job.id).unwrap().join("package.ppkg")).unwrap();
+    job.manifest = Some(manifest);
+    job.display_ack = Some("test frame".into());
+    job.phase = Phase::ReadyForActivation;
+    config.save_job(&job).unwrap();
+    managed.wait(|s| s["job"]["phase"] == "healthy");
+    let upload = |path: &Path| {
+        let r = managed
+            .client
+            .post(format!("{}/api/updates/upload?target={id}", managed.url))
+            .header("content-type", "application/octet-stream")
+            .body(fs::read(path).unwrap())
+            .send()
+            .unwrap();
+        assert_eq!(r.status(), 202, "{}", r.text().unwrap());
+    };
+    let (_, new) = bundle("1.0.1", &contract);
+    upload(&new);
+    managed.wait(|s| s["job"]["phase"] == "healthy");
+    let mut changed = contract;
+    changed.source_url = Some("https://example.com/data".into());
+    let (_, new) = bundle("1.1.0", &changed);
+    upload(&new);
+    managed.wait(|s| s["job"]["phase"] == "failed");
+    assert_eq!(config.active().unwrap().slots[id].manifest.version, "1.0.1");
+    let r = managed
+        .client
+        .post(format!("{}/api/plugins/uninstall", managed.url))
+        .json(&json!({"target":id}))
+        .send()
+        .unwrap();
+    assert_eq!(r.status(), 202, "{}", r.text().unwrap());
+    let status = managed.wait(|s| s["job"]["phase"] == "healthy");
+    assert!(
+        status["targets"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|t| t["id"] != id)
+    );
+    let active = config.active().unwrap();
+    assert!(!active.plugins[id].installed);
+    assert!(!active.slots.contains_key(id));
+    assert_eq!(active.plugins[id].target.trusted_keys, target.trusted_keys);
+}
+
+#[test]
+fn interrupted_baseline_plugin_removal_restores_registration() {
+    let mut managed = Managed::start_options(true);
+    let id = "example.temperature";
+    let remove = |managed: &Managed| {
+        let response = managed
+            .client
+            .post(format!("{}/api/plugins/uninstall", managed.url))
+            .json(&json!({"target":id}))
+            .send()
+            .unwrap();
+        assert_eq!(response.status(), 202, "{}", response.text().unwrap());
+    };
+    remove(&managed);
+    let config = managed.installation();
+    let deadline = Instant::now() + Duration::from_secs(30);
+    while !config
+        .job()
+        .unwrap()
+        .is_some_and(|job| job.phase == Phase::Starting)
+    {
+        assert!(Instant::now() < deadline);
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    managed.process.kill().unwrap();
+    managed.process.wait().unwrap();
+    managed.process = Managed::spawn(&managed.config);
+    let restored = managed.wait(|s| s["job"]["phase"] == "rolled_back");
+    assert!(
+        restored["targets"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|t| t["id"] == id)
+    );
+    remove(&managed);
+    managed.wait(|s| s["job"]["phase"] == "healthy");
+    let active = config.active().unwrap();
+    let record = &active.plugins[id];
+    assert!(record.baseline_binding && !record.installed && record.target.baseline.is_file());
+    assert!(!config.effective(&active).unwrap().targets.contains_key(id));
+}

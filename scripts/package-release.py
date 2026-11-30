@@ -86,6 +86,7 @@ def main():
     parser.add_argument('--application', type=Path)
     parser.add_argument('--platform', help='Rust target triple for the application')
     parser.add_argument('--plugin', action='append', default=[], metavar='CONNECTOR=MODULE')
+    parser.add_argument('--contract', action='append', default=[], metavar='CONNECTOR=PLUGIN_JSON', help='Include the reviewed connector definition and access request in the signed plugin package')
     parser.add_argument('--icons', action='append', default=[], metavar='CONNECTOR=ASSET_DIRECTORY')
     args = parser.parse_args()
     if not args.application and not args.plugin:
@@ -99,6 +100,9 @@ def main():
     args.agent = args.agent.resolve()
     args.private_key = args.private_key.resolve()
     args.output.mkdir(parents=True, exist_ok=True)
+    contracts = dict(value.split('=', 1) for value in args.contract)
+    if set(contracts) - {item.split('=', 1)[0] for item in args.plugin}:
+        parser.error('Each contract must match a packaged plugin.')
     icons = dict(value.split('=', 1) for value in args.icons)
     results = []
     if args.application:
@@ -107,6 +111,8 @@ def main():
     for item in args.plugin:
         connector, module = item.split('=', 1)
         files = [('plugin.wasm', Path(module))]
+        if connector in contracts:
+            files.append(('plugin.json', Path(contracts[connector])))
         if connector in icons:
             assets = Path(icons[connector])
             files.extend((name, assets / name) for name in ['icons.json', 'icons-16.png', 'icons-24.png', 'icons-32.png', 'icons-48.png', 'icons-64.png'] if (assets / name).exists())

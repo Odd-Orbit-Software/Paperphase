@@ -1,3 +1,4 @@
+import { PluginPanel } from './plugins';
 import { UpdatePanel } from './updates';
 import type { Rect, Binding, ClockSpec, Block, Component, Layout, DisplayPage, BlockPlacement, IconPack } from './model';
 import { sourceBinding } from './model';
@@ -9,7 +10,7 @@ type Operation = { mode: 'partial' | 'full'; reason: string; region: Rect; revis
 type RefreshStatus = { profile: { id: string; partial?: boolean; scheduled_full?: boolean; max_partials: number; max_full_age_secs: number; max_partial_area_percent: number; min_interval_ms: number }; active: Operation | null; last_completed: Operation | null; partial_count: number; baseline_known: boolean; failures: number; wait_ms: number };
 type RefreshSettings = { policy: Policy; quiet_hours: { timezone: string; start: string; end: string } | null };
 type RotationStatus = { component_id:string; shown_member:string|null; candidate_member:string; paused:boolean; count:number; next_in_ms:number|null };
-type Workspace = { displayed_page?: string|null; updating?:boolean; rotation_epoch?:number; rotations?:RotationStatus[]; mode?:'simulated'|'physical'; display_frame_available?:boolean; display_warning?:string|null; clock_fixed: boolean; refresh: RefreshStatus; last_error: string | null; revision: number; displayed_revision: number; data_revision: number; frame_id: string; clock_now: number; pending: boolean; phase: string; layout: Layout; refresh_settings: RefreshSettings; addresses: string[]; connector_execution: boolean; fixture_data: boolean };
+type Workspace = { software_generation?:number|null; displayed_page?: string|null; updating?:boolean; rotation_epoch?:number; rotations?:RotationStatus[]; mode?:'simulated'|'physical'; display_frame_available?:boolean; display_warning?:string|null; clock_fixed: boolean; refresh: RefreshStatus; last_error: string | null; revision: number; displayed_revision: number; data_revision: number; frame_id: string; clock_now: number; pending: boolean; phase: string; layout: Layout; refresh_settings: RefreshSettings; addresses: string[]; connector_execution: boolean; fixture_data: boolean };
 type EditState = { layout: Layout; settings: RefreshSettings; design?: {source?:string;automatic:boolean;fixedWidth?:number;startingPoint?:string} };
 type Dataset = { connection_id: string; connection_label?: string; dataset_id: string; fields: { id: string; kind: string; unit?: string }[]; rows: number; stale: boolean };
 type Report = { id: string; state: string; warnings: string[]; blocks: BlockPlacement[] };
@@ -66,7 +67,7 @@ let lastInspectedId: string | null = null;
 let drag: { id: string; blockId?: string; startX: number; startY: number; original: Rect; last: Rect; baseline: EditState; resize: boolean; pointerId: number; invalid: boolean } | undefined;
 type Page = 'display' | 'sources' | 'device' | 'about' | 'designer' | 'designs';
 let currentPage: Page = 'display';
-let deviceView:'settings'|'updates'='settings';
+let deviceView:'settings'|'updates'|'plugins'='settings';
 let updatingSoftware=false;
 let inspectorTab = 'content';
 let googleView = false;
@@ -165,6 +166,7 @@ function showPage(page: Page) {
   $('about-page').hidden = page !== 'about';
   if(page!=='device'||deviceView!=='updates')updatePanel.close();
   if(page==='device'&&deviceView==='updates')updatePanel.open();
+  if(page==='device'&&deviceView==='plugins')void pluginPanel.open();
   if (page === 'sources') { if (!connectionDialog().open) connectionDialog().show(); }
   else connectionDialog().close();
   for (const [id, active] of [['display-open', page === 'display' || page === 'designer' || page === 'designs'], ['connections-open', page === 'sources'], ['display-settings', page === 'device'], ['about-open', page === 'about']] as const) {
@@ -433,8 +435,8 @@ function render(rebuildInspector = true) {
   renderOverlays();
   if (rebuildInspector) { renderInspector(); if (currentPage === 'device') renderDevice(); }
   if (designSession) renderDesignerState(); else button('design-place').hidden=true;
-  $('save-state').hidden=currentPage==='device'&&deviceView==='updates';
-  if(currentPage==='device'&&deviceView==='updates'){
+  $('save-state').hidden=currentPage==='device'&&deviceView!=='settings';
+  if(currentPage==='device'&&deviceView!=='settings'){
     $('draft-badge').hidden=true;
     button('refresh').hidden=true;button('edit').hidden=true;button('designs-main').hidden=true;
     if(!isDirty){button('save').hidden=true;button('discard').hidden=true;}
@@ -443,14 +445,15 @@ function render(rebuildInspector = true) {
   fit();
 }
 function renderDevice(){
-  const updates=deviceView==='updates';$('device-settings-body').hidden=updates;$('device-updates-body').hidden=!updates;
-  $('device-intro-title').textContent=updates?'Device':'Display settings';$('device-intro-copy').textContent=updates?'Manage the software on your Paperphase display.':'Choose when your display updates. Changes are saved with your display draft.';
-  $('page-title').textContent=updates?'Device':'Display settings';
-  for(const [id,active] of [['device-view-settings',!updates],['device-view-updates',updates]] as const){button(id).classList.toggle('active',active);if(active)button(id).setAttribute('aria-current','page');else button(id).removeAttribute('aria-current');}
-  button('device-undo').hidden=updates;button('device-redo').hidden=updates;
-  document.querySelector<HTMLElement>('.settings-intro .display-status')!.hidden=updates;
-  if(updates)updatePanel.render();else retainFocus($('device-settings-body'),()=>renderSettings($('device-settings-body')));
+  const updates=deviceView==='updates';const software=deviceView!=='settings';$('device-plugins-body').hidden=deviceView!=='plugins';$('device-settings-body').hidden=software;$('device-updates-body').hidden=!updates;
+  $('device-intro-title').textContent=software?'Device':'Display settings';$('device-intro-copy').textContent=software?'Manage the software on your Paperphase display.':'Choose when your display updates. Changes are saved with your display draft.';
+  $('page-title').textContent=software?'Device':'Display settings';
+  for(const [id,active] of [['device-view-settings',!software],['device-view-plugins',deviceView==='plugins'],['device-view-updates',updates]] as const){button(id).classList.toggle('active',active);if(active)button(id).setAttribute('aria-current','page');else button(id).removeAttribute('aria-current');}
+  button('device-undo').hidden=software;button('device-redo').hidden=software;
+  document.querySelector<HTMLElement>('.settings-intro .display-status')!.hidden=software;
+  if(updates)updatePanel.render();else if(!software)retainFocus($('device-settings-body'),()=>renderSettings($('device-settings-body')));
 }
+button('device-view-plugins').onclick=()=>{deviceView='plugins';updatePanel.close();render();void pluginPanel.open();};
 button('device-view-settings').onclick=()=>{deviceView='settings';updatePanel.close();render();};
 button('device-view-updates').onclick=()=>{deviceView='updates';updatePanel.open();render();};
 function setDisplayedImage(force = false) {
@@ -1297,7 +1300,7 @@ document.addEventListener('keydown', event => {
   const typing = (event.target as HTMLElement).closest('input,textarea,select,[contenteditable=true]');
   const mod = event.ctrlKey || event.metaKey;
   if (mod && event.key.toLowerCase() === 's') { event.preventDefault(); void save(); return; }
-  if(currentPage==='device'&&deviceView==='updates')return;
+  if(currentPage==='device'&&deviceView!=='settings')return;
   if (!active()) return;
   if (event.key === 'Escape') {
     if (designSession && !drag) { $('viewport').focus({preventScroll:true}); selectedElement=null; render(); return; }
@@ -1368,6 +1371,10 @@ async function poll() {
   try {
     const current = await api<Workspace>('/api/state');
     if (saving || drag) return;
+    if(current.software_generation!==saved.software_generation){
+      await loadMetadata(); saved.software_generation=current.software_generation;
+      if(currentPage==='device'&&deviceView==='plugins')void pluginPanel.open();
+    }
     const updateLockChanged = saved.updating !== current.updating;
     saved.updating = current.updating;
     if (!current.updating && !updatingSoftware) {
@@ -1467,6 +1474,12 @@ const updatePanel=new UpdatePanel($('device-updates-body'),{
   api,unsaved:()=>dirty()||connectionDirty(),confirm:confirmAction,
   retain:build=>retainFocus($('device-updates-body'),build),
   changed:()=>{updatingSoftware=updatePanel.inProgress();if(saved){render(false);updateStatus();}}
+});
+const pluginPanel=new PluginPanel($('device-plugins-body'),{
+  api,confirm:confirmAction,blocked:()=>dirty()||connectionDirty()||updatingSoftware||!!saved.updating,
+  experimental:()=>updatePanel.includeExperimental(),setExperimental:value=>updatePanel.setExperimental(value),
+  progress:()=>button('device-view-updates').click(),
+  source:async id=>{await openConnections();const d=connectorDefinitions.find(d=>d.id===id);if(d)beginConnection(undefined,d);}
 });
 void start();
 
@@ -1648,7 +1661,7 @@ function buildConnections() {
     const item = node('button', `connection-item ${connectionDraft?.id === connection.id ? 'selected' : ''}`);
     item.setAttribute('aria-label', `Configure ${connection.label}`); item.dataset.focus = connection.id;
     item.append(node('strong', '', connection.label), node('small', '', `${!connection.enabled ? 'Paused' : connection.fetch?.status === 'settings_only' ? 'Plugin not loaded' : connection.fetch?.status === 'fetching' ? 'Fetching' : 'Enabled'} · ${connection.poll_interval_secs >= 60 && connection.poll_interval_secs % 60 === 0 ? `${connection.poll_interval_secs / 60} min` : `${connection.poll_interval_secs} s`}`));
-    item.disabled = !!connectionDraft;
+    item.disabled = !!connectionDraft || !connectorDefinitions.some(d=>d.id===connection.connector_id);
     item.onclick = () => beginConnection(connection);
     list.append(item);
     if (connection.fetch) {

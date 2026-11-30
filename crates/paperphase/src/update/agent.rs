@@ -179,10 +179,7 @@ pub fn validate_payload(manifest: &package::Manifest, path: &Path) -> Result<()>
     Ok(())
 }
 pub fn prepare(config: &Installation, job: &mut Job) -> Result<Slot> {
-    let target = config
-        .targets
-        .get(&job.target)
-        .context("unknown update target")?;
+    let target = config.candidate(job)?;
     let temp = tempfile::Builder::new()
         .prefix("verified-")
         .tempdir_in(config.root.join("slots"))?;
@@ -195,6 +192,7 @@ pub fn prepare(config: &Installation, job: &mut Job) -> Result<Slot> {
         &target.target,
     )?;
     validate_payload(&manifest, temp.path())?;
+    config.check_plugin_contract(job, temp.path())?;
     let path = config.root.join("slots").join(&job.id);
     ensure!(!path.exists(), "update slot already exists");
     fs::rename(temp.path(), &path)?;
@@ -358,7 +356,9 @@ fn launch(
         .stdin(Stdio::null())
         .stdout(Stdio::inherit())
         .stderr(Stdio::inherit());
-    command.env("PAPERPHASE_INSTALLATION", path);
+    command
+        .env("PAPERPHASE_INSTALLATION", path)
+        .env("PAPERPHASE_PLUGIN_PROTOCOL", "1");
     command
         .env("PAPERPHASE_SUPERVISOR_PID", std::process::id().to_string())
         .env(
@@ -402,6 +402,16 @@ fn health(
     let client = paperphase_runtime::shared_http_client(Duration::from_secs(2))
         .map_err(|e| anyhow::anyhow!("{e:#}"))?;
     let deadline = Instant::now() + Duration::from_secs(180);
+    let expected_plugin = if config.plugin_change(job)?.is_some() && job.phase == Phase::Starting {
+        Some(
+            config
+                .effective(&config.active()?)?
+                .targets
+                .contains_key(&job.target),
+        )
+    } else {
+        None
+    };
     let mut ready_since = None;
     while Instant::now() < deadline {
         ensure!(
@@ -426,7 +436,14 @@ fn health(
                 serde_json::from_slice::<serde_json::Value>(&bytes).ok()
             })
             .is_some_and(|v| {
-                v["ready"] == true && v["launch_id"] == job.id && v["pid"] == child.id()
+                v["ready"] == true
+                    && v["launch_id"] == job.id
+                    && v["pid"] == child.id()
+                    && expected_plugin.is_none_or(|expected| {
+                        v["plugins"].as_array().is_some_and(|ids| {
+                            ids.iter().any(|id| id.as_str() == Some(&job.target)) == expected
+                        })
+                    })
             });
         if ready {
             let since = ready_since.get_or_insert_with(Instant::now);
@@ -485,9 +502,36 @@ fn activate(
         job.display_ack.is_some(),
         "Updating display acknowledgement is missing"
     );
-    let slot = prepare(config, job)?;
+    let change = config.plugin_change(job)?;
     let mut active = config.active()?;
-    job.previous = Some(active.clone());
+    let previous = active.clone();
+    if let Some(super::plugins::Change::Uninstall) = change {
+        let target = config.candidate(job)?;
+        ensure!(
+            matches!(target.target, package::Target::Plugin { .. }),
+            "only plugins can be removed"
+        );
+        active
+            .plugins
+            .entry(job.target.clone())
+            .or_insert(super::plugins::PluginRecord {
+                baseline_binding: true,
+                installed: true,
+                target,
+                contract: None,
+            })
+            .installed = false;
+        active.slots.remove(&job.target);
+    } else {
+        let slot = prepare(config, job)?;
+        if let Some(super::plugins::Change::Install { record }) = change {
+            active.plugins.insert(job.target.clone(), *record);
+        }
+        active.slots.insert(job.target.clone(), slot);
+    }
+    config.effective(&active)?;
+
+    job.previous = Some(previous);
     phase(config, job, Phase::BackingUp, "Backing up your saved data…")?;
     stop(child)?;
     backup(config, job)?;
@@ -502,7 +546,6 @@ fn activate(
         .generation
         .checked_add(1)
         .context("installation generation exhausted")?;
-    active.slots.insert(job.target.clone(), slot);
     config.save_active(&active)?;
     phase(
         config,
@@ -517,7 +560,25 @@ fn activate(
         job,
         Phase::Healthy,
         "Update complete. Your display will resume according to its saved settings.",
-    )
+    )?;
+    // Only delete a retired managed slot after its replacement passed probation.
+    // Baselines live outside slots and remain operator-owned.
+    if job.target != "application"
+        && let Some(old) = job.previous.as_ref().and_then(|a| a.slots.get(&job.target))
+    {
+        let path = &old.directory;
+        if path.parent() == Some(config.root.join("slots").as_path())
+            && path
+                .file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(super::store::job_id)
+            && !active.slots.values().any(|slot| slot.directory == *path)
+            && let Err(error) = fs::remove_dir_all(path)
+        {
+            eprintln!("could not clean up retired plugin slot: {error}");
+        }
+    }
+    Ok(())
 }
 
 struct ChildOwner(Option<Child>);

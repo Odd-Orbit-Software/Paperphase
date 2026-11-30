@@ -31,7 +31,7 @@ pub(super) struct Design {
 pub(super) struct Store {
     schema_version: u32,
     revision: u64,
-    designs: Vec<Design>,
+    pub(super) designs: Vec<Design>,
 }
 impl Default for Store {
     fn default() -> Self {

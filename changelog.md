@@ -9,6 +9,25 @@ Owner accepted the component designer and authorized its commit, merge to
 `main`, and GitHub push. This publication also includes the previously local
 UIUX redesign commit. Foundation version remains `0.1.0`.
 
+### Foundation.11 plugin installation and removal
+
+Added Device → Plugins for first-time installation from the official catalog or
+a compatible public GitHub repository. External installations require a
+publisher fingerprint and a signed connector contract. Installed plugins join
+the ordinary updater. Uninstall lists affected sources, layout components and
+saved designs and retains their state for a compatible reinstall.
+
+The supervisor commits runtime and update registrations alongside release slots.
+It checks plugin presence after restart and restores the previous generation
+on failure. Existing devices need a one-time supervisor upgrade. The operator
+guide includes that procedure and the third-party catalog and package formats.
+
+Desktop coverage includes a signed second-publisher fixture, permission-change
+rejection, interrupted removal, and the official QR install/uninstall/reinstall
+cycle on a disposable supervised service. Chromium exercises plugin review,
+fingerprint entry, uninstall confirmation and older-supervisor guidance. The
+owner's physical Pi is reserved for a later installation.
+
 ### Foundation.10 editor recovery after an update
 
 The editor clears temporary update-lock messages and restores its controls
