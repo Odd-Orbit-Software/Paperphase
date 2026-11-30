@@ -9,6 +9,24 @@ Owner accepted the component designer and authorized its commit, merge to
 `main`, and GitHub push. This publication also includes the previously local
 UIUX redesign commit. Foundation version remains `0.1.0`.
 
+### Offline QR code plugin and GPIO button plan
+
+Added the independently versioned `qr.code` connector, QR source template,
+host rendering block and format-specific settings for web, text, Wi-Fi, email,
+telephone and SMS codes. The guest runs without an HTTP grant and publishes a
+packed matrix. Wi-Fi passwords use the secret field. The editor and display
+draw a square grid with a four-module quiet zone at integral scale.
+
+The full foundation harness and 57 Chromium tests passed. A renderer regression
+checked whole modules, the white margin and refusal to draw a clipped code.
+Browser coverage creates a Wi-Fi source and places its QR on the saved display.
+ZBar independently decoded all six formats from compiled-guest preview PNGs,
+including Unicode and escaped Wi-Fi fields. Phone scanning on e-paper and
+registration on the owner's existing Pi remain to be checked.
+
+Recorded the proposed four GPIO inputs, candidate header pins, configurable
+page/refresh actions and the on-device checks needed before wiring.
+
 ### GitHub Actions runtime
 
 The checks and Pi release workflows now pin the official Node.js 24 actions

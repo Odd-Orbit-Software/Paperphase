@@ -55,7 +55,7 @@ impl Default for Limits {
 
 #[derive(Clone)]
 pub struct RunConfig {
-    source_url: Url,
+    source_url: Option<Url>,
     allowed_origin: String,
     settings: Vec<u8>,
     headers: HeaderMap,
@@ -81,15 +81,24 @@ impl RunConfig {
         validate_url(&source_url)?;
         let allowed_origin = source_url.origin().ascii_serialization();
         Ok(Self {
-            source_url,
+            source_url: Some(source_url),
             allowed_origin,
+            ..Self::offline()
+        })
+    }
+
+    /// Settings-only guests have no source URL or HTTP origin grant.
+    pub fn offline() -> Self {
+        Self {
+            source_url: None,
+            allowed_origin: String::new(),
             settings: b"{}".to_vec(),
             headers: HeaderMap::new(),
             references: None,
             work_budget: None,
             now: None,
             previous: Vec::new(),
-        })
+        }
     }
     /// Fixed per-invocation time, shared with the scheduler and deterministic tests.
     pub fn with_time(mut self, now: u64) -> Result<Self> {
@@ -481,7 +490,15 @@ fn read(caller: &mut Caller<'_, HostState>, ptr: i32, len: i32, limit: usize) ->
 
 fn source_url(mut caller: Caller<'_, HostState>, ptr: i32, capacity: i32) -> Result<i32> {
     let (memory, ptr, capacity) = buffer(&mut caller, ptr, capacity, MAX_URL_BYTES)?;
-    let url = caller.data().config.source_url.as_str().as_bytes().to_vec();
+    let url = caller
+        .data()
+        .config
+        .source_url
+        .as_ref()
+        .context("no source URL granted")?
+        .as_str()
+        .as_bytes()
+        .to_vec();
     ensure!(url.len() <= capacity, "source URL buffer is too small");
     memory.write(&mut caller, ptr, &url)?;
     Ok(url.len() as i32)

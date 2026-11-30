@@ -38,7 +38,7 @@ def package(args, target, files, name):
             notices.append(root / 'plugins/weather/assets/meteocons/LICENSE')
         else:
             names = {'transport.luas': 'luas', 'transport.dublin-bus': 'dublin-bus',
-                     'environment.air-quality': 'air-quality', 'daily.quote': 'daily-quote'}
+                     'environment.air-quality': 'air-quality', 'daily.quote': 'daily-quote', 'qr.code': 'qr-code'}
             folder = names.get(target.get('connector_id'))
             if folder:
                 notices.append(root / 'plugins' / folder / 'NOTICE.md')

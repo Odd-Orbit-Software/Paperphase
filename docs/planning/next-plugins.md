@@ -98,6 +98,32 @@ The UIUX redesign implements clearer account guidance, advanced setup separation
 and the transition toward calendar selection. Client JSON import and the shared
 public OAuth service remain planned.
 
+## QR code plugin
+
+The workspace implementation and operating instructions are in the [QR design](../design/qr-code.md) and [setup guide](../usage/qr-code.md).
+
+Let an owner place a scannable QR code on a page or in a rotating component.
+Start with a web address, plain text and Wi-Fi network details. Offer email,
+telephone and SMS as additional formats. Show only the fields for the selected
+format. Generate codes locally so a saved code still works with the Pi offline.
+
+Use the same black-on-white matrix in the editor and on the panel. Draw square
+modules on whole pixels and leave a white border at least four modules wide.
+If the content is too dense for the component, show the required dimensions
+and let the owner enlarge it or shorten the input. Preserve the border when
+adjacent components touch the outside of its rectangle.
+
+For Wi-Fi, handle open and password-protected networks, hidden SSIDs and
+reserved characters. Mask the password in the form. Anyone who can scan the
+display or its preview can recover the credentials. Keep password-bearing
+payloads out of logs and plain-text layout exports. The existing text and icon
+renderer needs a QR drawing primitive. The plugin can own the input forms and
+templates while the host draws from the encoded matrix. Validate round trips
+with an independent decoder and test phone scans on the actual e-paper panel.
+
+[Payload formats used by phone readers](https://github.com/zxing/zxing/wiki/Barcode-Contents)
+and [QR code margins](https://www.qrcode.com/en/howto/code.html).
+
 ## Later: Leave in X minutes
 
 Build this after calendar integration and a host facility for derived datasets.

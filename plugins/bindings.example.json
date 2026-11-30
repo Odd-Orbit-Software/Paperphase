@@ -166,6 +166,16 @@
       },
       "origin_interval_secs": 60,
       "stale_after_secs": 900
+    },
+    {
+      "connector_id": "qr.code",
+      "wasm": "../target/wasm32-unknown-unknown/release/paperphase_qr_code_plugin.wasm",
+      "offline": true,
+      "work_budget": {
+        "response_bytes": 65536,
+        "fuel": 300000000
+      },
+      "stale_after_secs": 604800
     }
   ]
 }

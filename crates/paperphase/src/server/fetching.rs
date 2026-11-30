@@ -45,6 +45,8 @@ struct Registration {
     reference_archive: Option<super::reference::Archive>,
     #[serde(default)]
     work_budget: Option<WorkBudget>,
+    #[serde(default)]
+    offline: bool,
     source_url: Option<String>,
     #[serde(default)]
     source_setting: Option<String>,
@@ -145,8 +147,11 @@ impl Registry {
                 "staleness interval must be 1–604800 seconds"
             );
             ensure!(
-                entry.source_url.is_some() != entry.source_setting.is_some(),
-                "registration requires exactly one fixed URL or URL setting"
+                usize::from(entry.offline)
+                    + usize::from(entry.source_url.is_some())
+                    + usize::from(entry.source_setting.is_some())
+                    == 1,
+                "choose offline, a fixed URL, or a URL setting"
             );
             if let Some(setting) = &entry.source_setting {
                 ensure!(
@@ -177,13 +182,25 @@ impl Registry {
                 (1..=86400).contains(&origin_interval),
                 "origin interval must be 1–86400 seconds"
             );
-            let source = RunConfig::new(
-                entry
-                    .source_url
-                    .as_deref()
-                    .unwrap_or("https://example.invalid/"),
-            )
-            .map_err(|_| anyhow::anyhow!("invalid source URL in connector registration"))?;
+            ensure!(
+                entry.connector_id != "qr.code" || entry.offline,
+                "QR codes require an offline registration"
+            );
+            let source = if entry.offline {
+                ensure!(
+                    entry.reference_archive.is_none() && entry.request_headers.is_empty(),
+                    "offline plugins cannot request network sources"
+                );
+                RunConfig::offline()
+            } else {
+                RunConfig::new(
+                    entry
+                        .source_url
+                        .as_deref()
+                        .unwrap_or("https://example.invalid/"),
+                )
+                .map_err(|_| anyhow::anyhow!("invalid source URL in connector registration"))?
+            };
             if entry.connector_id == "calendar.google" {
                 ensure!(
                     entry.source_setting.is_none()
@@ -243,7 +260,7 @@ impl Registry {
             let plugin = runtime
                 .prepare(&bytes)
                 .map_err(|error| anyhow::anyhow!("compiling registered module: {error:#}"))?;
-            if entry.source_setting.is_none() {
+            if !entry.offline && entry.source_setting.is_none() {
                 floors
                     .entry(source.origin().to_owned())
                     .and_modify(|floor: &mut u64| *floor = (*floor).max(u64::from(origin_interval)))
@@ -584,10 +601,12 @@ async fn claim(app: &Shared, id: &str) -> ApiResult<Claimed> {
     let generation = state.generation;
     let failures = state.failures;
     updated.origin_deadlines.retain(|_, until| *until > now);
-    updated.origin_deadlines.insert(
-        origin.clone(),
-        now.saturating_add(registry.floor(&origin, &store.connections)),
-    );
+    if !origin.is_empty() {
+        updated.origin_deadlines.insert(
+            origin.clone(),
+            now.saturating_add(registry.floor(&origin, &store.connections)),
+        );
+    }
     super::connections::validate_store(&updated, &app.connector_catalog).map_err(internal)?;
     let path = app.connections_file.clone();
     let disk = updated.clone();
@@ -662,7 +681,7 @@ async fn execute(app: Shared, claim: Claim) {
     if !current {
         // Editing/deleting a connection invalidates its data, not a provider's
         // response: Retry-After still applies to every user of that origin.
-        if attempt.provider_backoff {
+        if attempt.provider_backoff && !claim.origin.is_empty() {
             let until = (app.clock)().saturating_add(retry_delay(
                 u64::from(claim.connection.poll_interval_secs),
                 claim.failures.saturating_add(1),
@@ -741,7 +760,7 @@ async fn execute(app: Shared, claim: Claim) {
             snapshot.last_error = data.last_error.clone();
         }
     }
-    if attempt.provider_backoff {
+    if attempt.provider_backoff && !claim.origin.is_empty() {
         let until = updated.data[&claim.connection.id].retry_not_before;
         updated
             .origin_deadlines

@@ -180,7 +180,9 @@ impl Renderer {
                 .iter()
                 .map(|block| match &block.source {
                     TextSource::Literal { text } => Ok(text.clone()),
-                    TextSource::Field { binding } => Ok(resolve(binding, &index, now, &mut report)),
+                    TextSource::Field { binding } | TextSource::QrCode { binding, .. } => {
+                        Ok(resolve(binding, &index, now, &mut report))
+                    }
                     TextSource::Icon { icon, .. } => Ok(match icon {
                         IconReference::Literal { icon_id } => icon_id.clone(),
                         IconReference::Field { binding } => {
@@ -266,7 +268,9 @@ impl Renderer {
                     ..body
                 }
             };
-            let metrics = if let TextSource::Icon { pack_id, size, .. } = &block.source {
+            let metrics = if let TextSource::QrCode { size, .. } = &block.source {
+                draw_qr(frame, value, u32::from(*size), block.align, clip, report)
+            } else if let TextSource::Icon { pack_id, size, .. } = &block.source {
                 let size32 = u32::from(*size);
                 if !value.is_empty() {
                     if let Some(sprite) = self.icons.get(pack_id, value, *size) {
@@ -502,6 +506,72 @@ impl Renderer {
             overflow,
             fallback,
         }
+    }
+}
+
+fn draw_qr(
+    frame: &mut Frame,
+    value: &str,
+    size: u32,
+    align: Align,
+    clip: Rect,
+    report: &mut ComponentReport,
+) -> TextMetrics {
+    use base64::{Engine, engine::general_purpose::STANDARD};
+    let matrix = value.split_once(':').and_then(|(width, encoded)| {
+        let width: u32 = width.parse().ok()?;
+        if !(21..=177).contains(&width) || !(width - 21).is_multiple_of(4) {
+            return None;
+        }
+        let bits = STANDARD.decode(encoded).ok()?;
+        (bits.len() == (width * width).div_ceil(8) as usize).then_some((width, bits))
+    });
+    let minimum = matrix.as_ref().map_or(29, |(width, _)| width + 8);
+    let extent = size.min(clip.width).min(clip.height);
+    let clipped = extent < size || extent < minimum;
+    if let Some((width, bits)) = matrix {
+        if !clipped {
+            let scale = extent / minimum;
+            let left = clip.x
+                + match align {
+                    Align::Left => 0,
+                    Align::Center => (clip.width - size) / 2,
+                    Align::Right => clip.width - size,
+                };
+            let margin = (size - width * scale) / 2;
+            frame.white(Rect {
+                x: left,
+                y: clip.y,
+                width: size,
+                height: size,
+            });
+            for y in 0..width {
+                for x in 0..width {
+                    let i = (y * width + x) as usize;
+                    if bits[i / 8] & (0x80 >> (i % 8)) != 0 {
+                        for dy in 0..scale {
+                            for dx in 0..scale {
+                                frame.ink(
+                                    i64::from(left + margin + x * scale + dx),
+                                    i64::from(clip.y + margin + y * scale + dy),
+                                    clip,
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    } else if report.state != DataState::Unavailable {
+        report.warn(RenderWarning::IncompatibleFormat);
+    }
+    TextMetrics {
+        minimum_width: minimum,
+        width: size.max(minimum),
+        flow_height: size.max(minimum),
+        visible_height: size.min(clip.height),
+        overflow: clipped,
+        fallback: false,
     }
 }
 

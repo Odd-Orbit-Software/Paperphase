@@ -24,6 +24,7 @@ PLUGINS = {
     'transport.dublin-bus': 'plugins/dublin-bus',
     'environment.air-quality': 'plugins/air-quality',
     'daily.quote': 'plugins/daily-quote',
+    'qr.code': 'plugins/qr-code',
     'generic.json': 'plugins/generic-json',
     'calendar.google': 'plugins/google-calendar',
 }

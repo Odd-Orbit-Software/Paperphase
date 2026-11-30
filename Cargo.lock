@@ -1256,6 +1256,7 @@ dependencies = [
  "flate2",
  "if-addrs",
  "paperphase-core",
+ "paperphase-qr-code-plugin",
  "paperphase-render",
  "paperphase-runtime",
  "reqwest",
@@ -1360,10 +1361,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "paperphase-qr-code-plugin"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "paperphase-plugin-sdk",
+ "qrcodegen",
+ "serde_json",
+ "url",
+]
+
+[[package]]
 name = "paperphase-render"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "base64 0.22.1",
  "fontdue",
  "paperphase-core",
  "png",
@@ -1512,6 +1525,12 @@ dependencies = [
  "quote",
  "syn 2.0.119",
 ]
+
+[[package]]
+name = "qrcodegen"
+version = "1.8.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4339fc7a1021c9c1621d87f5e3505f2805c8c105420ba2f2a4df86814590c142"
 
 [[package]]
 name = "quick-xml"

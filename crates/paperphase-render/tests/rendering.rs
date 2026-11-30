@@ -568,3 +568,44 @@ fn old_layouts_default_to_bold_and_regular_keeps_its_own_glyphs() {
     scene.components[0].blocks[0].font_weight = paperphase_core::FontWeight::Bold;
     assert_eq!(renderer.render(&scene, &data(), 101).unwrap().frame, bold);
 }
+
+#[test]
+fn qr_modules_have_integral_scale_and_a_white_border_and_never_draw_clipped() {
+    use base64::{Engine, engine::general_purpose::STANDARD};
+    let mut scene = layout();
+    let component = &mut scene.components[0];
+    component.padding = 0;
+    component.border = false;
+    component.blocks[0].source = serde_json::from_value(json!({
+        "kind":"qr_code", "size":60,
+        "binding":{"connection_id":"home", "dataset_id":"current", "field_id":"temperature"}
+    }))
+    .unwrap();
+    let mut snapshots = data();
+    let dataset = &mut snapshots.snapshots[0].dataset;
+    dataset.fields[0].kind = paperphase_core::FieldKind::Text;
+    let mut bits = vec![0u8; (21_usize * 21).div_ceil(8)];
+    bits[0] = 0x80;
+    dataset.rows[0].insert(
+        "temperature".into(),
+        json!(format!("21:{}", STANDARD.encode(bits))),
+    );
+    let mut renderer = Renderer::new().unwrap();
+    let ready = renderer.render(&scene, &snapshots, 101).unwrap();
+    for y in 0..60 {
+        for x in 0..60 {
+            assert_eq!(
+                ready.frame.is_black(x, y),
+                Some((9..11).contains(&x) && (9..11).contains(&y))
+            );
+        }
+    }
+    scene.components[0].rect.width = 59;
+    let clipped = renderer.render(&scene, &snapshots, 101).unwrap();
+    assert!(
+        clipped.components[0]
+            .warnings
+            .contains(&RenderWarning::Overflow)
+    );
+    assert_eq!(clipped.frame.is_black(9, 9), Some(false));
+}

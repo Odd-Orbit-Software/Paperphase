@@ -61,6 +61,7 @@ fn normalize(component: &mut Component) {
     for block in &mut component.blocks {
         match &mut block.source {
             TextSource::Field { binding }
+            | TextSource::QrCode { binding, .. }
             | TextSource::Icon {
                 icon: IconReference::Field { binding },
                 ..

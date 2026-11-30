@@ -64,6 +64,14 @@ impl Frame {
         self.bits[y as usize * self.stride + x as usize / 8] |= 0x80 >> (x % 8);
     }
 
+    pub(crate) fn white(&mut self, rect: Rect) {
+        for y in rect.y..(rect.bottom().min(u64::from(self.height)) as u32) {
+            for x in rect.x..(rect.right().min(u64::from(self.width)) as u32) {
+                self.bits[y as usize * self.stride + x as usize / 8] &= !(0x80 >> (x % 8));
+            }
+        }
+    }
+
     pub(crate) fn outline(&mut self, rect: Rect) {
         for x in rect.x..rect.right() as u32 {
             self.ink(i64::from(x), i64::from(rect.y), rect);

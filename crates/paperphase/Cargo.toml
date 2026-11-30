@@ -10,6 +10,7 @@ publish.workspace = true
 default-run = "paperphase"
 
 [dependencies]
+paperphase-qr-code-plugin = { path = "../../plugins/qr-code" }
 semver = "1"
 csv.workspace = true
 flate2.workspace = true

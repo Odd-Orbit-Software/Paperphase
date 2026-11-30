@@ -199,7 +199,14 @@ pub(super) async fn save(
         if app.snapshots.snapshots.len() + store.connections.len() + usize::from(previous.is_none()) > 256 { return Err(invalid("snapshot source limit exceeded")); }
         if previous.is_some_and(|old| old.connector_id != request.connector_id) { return Err(invalid("an existing connection cannot change connector type")); }
         let definition = app.connector_catalog.get(&request.connector_id).ok_or_else(|| invalid("unknown connector"))?;
-        let settings = definition.resolve(&request.settings, previous.map(|connection| &connection.settings)).map_err(invalid)?;
+        let mut settings = definition.resolve(&request.settings, previous.map(|connection| &connection.settings)).map_err(invalid)?;
+        if request.connector_id == "qr.code" {
+            paperphase_qr_code_plugin::payload(&settings).map_err(invalid)?;
+            if settings.get("format").and_then(Value::as_str) != Some("wifi")
+                || settings.get("security").and_then(Value::as_str) == Some("open") {
+                settings.remove("password");
+            }
+        }
         let connection = ConnectionConfig { id: id.clone(), connector_id: request.connector_id, label: request.label.trim().into(), enabled: request.enabled, poll_interval_secs: request.poll_interval_secs, settings };
         connection.validate(&app.connector_catalog).map_err(invalid)?;
         // A group is presentation metadata. Keep the existing fetch, freshness
@@ -209,7 +216,7 @@ pub(super) async fn save(
                 && old.settings.iter().filter(|(k,_)| k.as_str()!="headline_group")
                     .eq(connection.settings.iter().filter(|(k,_)| k.as_str()!="headline_group"))
         });
-        let clear_calendar_cache = connection.connector_id == "calendar.google"
+        let clear_source_cache = matches!(connection.connector_id.as_str(), "calendar.google" | "qr.code")
             && previous.is_some_and(|old| old.settings != connection.settings);
         if connection.connector_id == "calendar.google" {
             let account = connection.settings.get("account_id").and_then(Value::as_str).ok_or_else(|| invalid("Choose a linked Google account"))?.to_owned();
@@ -228,7 +235,7 @@ pub(super) async fn save(
         if !same_feed {
             updated.data.entry(id.clone()).or_default().reconfigure(updated.revision, (app.clock)(), request.enabled);
         }
-        if clear_calendar_cache {
+        if clear_source_cache {
             let cache = updated.data.get_mut(&id).expect("configured above");
             cache.snapshot = None;
             cache.additional_snapshots.clear();

@@ -47,6 +47,12 @@ and native Pi acceptance remain pending; existing private-client behavior is
 retained. See the [implementation plan](google-onboarding.md) and
 [deployment guide](../usage/google-calendar.md).
 
+### QR codes and physical controls
+
+The owner requested a [QR code plugin](next-plugins.md#qr-code-plugin) and
+[up to four assignable GPIO buttons](gpio-buttons.md). The owner selected QR codes first. The button plan lists candidate header pins
+for the Pi Zero 2 W and Waveshare V2 profile used for physical testing.
+
 ### Potential screen improvements — after the physical display
 
 The owner approved recording alternating components, combined feeds, display

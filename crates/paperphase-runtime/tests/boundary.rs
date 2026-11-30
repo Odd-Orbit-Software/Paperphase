@@ -257,6 +257,45 @@ fn http_uses_the_configured_source_and_resets_request_quotas() {
 }
 
 #[test]
+fn offline_connectors_have_no_network_grant() {
+    let source = Server::ok(DATASET.as_bytes());
+    let runtime = PluginRuntime::new(Limits::default()).unwrap();
+    let denied = error(
+        &runtime,
+        &http_wasm(Some(&source.url), 1),
+        &RunConfig::offline(),
+    );
+    assert!(denied.contains("origin is not granted"));
+    assert_eq!(source.hits(), 0);
+}
+
+#[test]
+#[ignore = "scripts/check.sh builds the QR guest"]
+fn compiled_qr_handles_the_largest_input_without_network_access() {
+    let runtime = PluginRuntime::new(Limits::default()).unwrap();
+    let module = runtime
+        .prepare(&std::fs::read(std::env::var("PAPERPHASE_TEST_QR_PLUGIN").unwrap()).unwrap())
+        .unwrap();
+    let settings =
+        serde_json::from_value(serde_json::json!({"format":"text", "content":"é".repeat(256)}))
+            .unwrap();
+    let config = RunConfig::offline()
+        .with_work_budget(65536, 300000000)
+        .unwrap()
+        .with_settings(&settings)
+        .unwrap();
+    let generated = runtime.run(&module, &config).unwrap();
+    assert_eq!(generated.metrics.http_requests, 0);
+    assert_eq!(generated.dataset.id, "qr");
+    assert!(
+        generated.dataset.rows[0]["matrix"]
+            .as_str()
+            .unwrap()
+            .contains(':')
+    );
+}
+
+#[test]
 fn denied_origin_never_receives_a_request() {
     let source = Server::ok(DATASET.as_bytes());
     let denied = Server::ok(DATASET.as_bytes());

@@ -200,13 +200,14 @@ function active() { return editing && viewingDraft && !saving && !updatingSoftwa
 function component() { return draft.components.find(c => c.id === selected); }
 function editingContents() { return (!!designSession || contentMode) && editing && viewingDraft && !!component(); }
 function element() { return component()?.blocks.find(block => block.id === selectedElement); }
-function elementName(block: Block) { return block.source.kind === 'literal' ? block.source.text.trim().split('\n')[0]?.slice(0, 36) || 'Empty text' : block.source.kind === 'field' ? (designSession?friendlyField(block.source.binding.field_id):block.source.binding.field_id) : block.source.kind === 'icon' ? 'Icon' : 'Time & date'; }
+function elementName(block: Block) { if (block.source.kind === 'qr_code') return 'QR code'; return block.source.kind === 'literal' ? block.source.text.trim().split('\n')[0]?.slice(0, 36) || 'Empty text' : block.source.kind === 'field' ? (designSession?friendlyField(block.source.binding.field_id):block.source.binding.field_id) : block.source.kind === 'icon' ? 'Icon' : 'Time & date'; }
 function name(c: Component): string {
   if (c.label) return c.label;
   const first = c.blocks[0];
   if (first?.source.kind === 'literal' && first.source.text.trim()) return first.source.text.trim().split('\n')[0]!.slice(0, 36);
   const field = c.blocks.find(b => b.source.kind === 'field');
   if (field?.source.kind === 'field') return `${field.source.binding.field_id} · ${field.source.binding.connection_id}`;
+  if (c.blocks.some(b => b.source.kind === 'qr_code')) return 'QR code';
   if (c.blocks.some(b => b.source.kind === 'clock')) return 'Time & date';
   return 'Untitled text';
 }
@@ -349,7 +350,9 @@ function renderReport() {
   const target = $('render-report');
   if (!target) return;
   const issues = report?.warnings.filter(w=>w!=='overflow').map(w => w.replaceAll('_', ' ')) ?? [];
-  if(report?.warnings.includes('overflow'))issues.push(element()&&report.blocks.find(block=>block.id===selectedElement)?.overflow?'This item is clipped. Enlarge its box in Position, or reduce its text size in Style.':`Clipped items: ${clippedItemNames()}.`);
+  const qrOverflow = report?.blocks.find(b => b.overflow && component()?.blocks.some(item => item.id === b.id && item.source.kind === 'qr_code'));
+  if (qrOverflow?.content_size) issues.push(`The QR code needs a square at least ${qrOverflow.content_size.width} px wide and tall. Increase the code size and its available space, or shorten the content.`);
+  else if(report?.warnings.includes('overflow'))issues.push(element()&&report.blocks.find(block=>block.id===selectedElement)?.overflow?'This item is clipped. Enlarge its box in Position, or reduce its text size in Style.':`Clipped items: ${clippedItemNames()}.`);
   if (report?.state === 'stale') issues.unshift('Last good data is shown with a stale indicator.');
   if (report?.state === 'unavailable') issues.unshift('The selected data is unavailable.');
   target.textContent = issues.length ? [...new Set(issues)].join(' · ') : 'Rendered at fixed font sizes. Resize to reflow the content.';
@@ -950,7 +953,7 @@ function buildInspector() {
     if (editingContents() && block.id !== selectedElement) return;
     const updateBlock = (fn: (b: Block) => void, key = '', rebuild = true) => updateComponent(c => fn(c.blocks.find(b => b.id === block.id)!), key, rebuild);
     const card = node('div', 'block-card'); card.dataset.block = block.id; content.append(card);
-    const heading = node('div', 'block-heading'); heading.append(node('strong', '', `${block.source.kind === 'literal' ? 'Text' : block.source.kind === 'field' ? 'Data value' : block.source.kind === 'clock' ? 'Time & date' : 'Icon'} ${index + 1}`)); card.append(heading);
+    const heading = node('div', 'block-heading'); heading.append(node('strong', '', `${block.source.kind === 'literal' ? 'Text' : block.source.kind === 'field' ? 'Data value' : block.source.kind === 'clock' ? 'Time & date' : block.source.kind === 'qr_code' ? 'QR code' : 'Icon'} ${index + 1}`)); card.append(heading);
     const move = (direction: number) => updateComponent(c => { const i = c.blocks.findIndex(b => b.id === block.id); [c.blocks[i], c.blocks[i + direction]] = [c.blocks[i + direction]!, c.blocks[i]!]; });
     if (c.content_layout !== 'positioned') {
       action('', 'Move block up', heading, () => move(-1), index === 0).append(icon('up'));
@@ -964,9 +967,11 @@ function buildInspector() {
       }
     }
     const sourceOptions = node('details', 'content-type'); sourceOptions.append(node('summary', '', 'Change content type')); card.append(sourceOptions);
-    select('Content source', block.source.kind, [['literal', 'Text'], ['field', 'Dataset field'], ['clock', 'Time & date'], ['icon', 'Icon']], sourceOptions, kind => updateBlock(b => {
+    const qrDatasets = bindingCatalog().filter(d => d.dataset_id === 'qr' && d.fields.some(f => f.id === 'matrix'));
+    select('Content source', block.source.kind, [['literal', 'Text'], ['field', 'Dataset field'], ['clock', 'Time & date'], ['icon', 'Icon'], ...(qrDatasets.length || block.source.kind === 'qr_code' ? [['qr_code', 'QR code'] as [string,string]] : [])], sourceOptions, kind => updateBlock(b => {
       if (kind === 'literal') b.source = { kind: 'literal', text: 'Your text' };
       else if (kind === 'clock') b.source = { kind: 'clock', clock: newClock('time') };
+      else if (kind === 'qr_code' && qrDatasets[0]) b.source = { kind: 'qr_code', size: 160, binding: {...newBinding(qrDatasets[0]), field_id: 'matrix'} };
       else if (kind === 'icon') b.source = { kind: 'icon', pack_id: iconPacks[0]?.id ?? 'missing', icon: { kind: 'literal', icon_id: iconPacks[0]?.icons[0] ?? 'unknown' }, size: 48 };
       else if (bindingCatalog()[0]) b.source = { kind: 'field', binding: newBinding(bindingCatalog()[0]!) };
     }));
@@ -979,6 +984,11 @@ function buildInspector() {
       select('Timezone', clock.timezone, zones.map(zone => [zone, zone]), card, value => updateClock(c => { c.timezone = value; }));
       if (clock.content !== 'date') select('Time format', clock.hour_cycle, [['twenty_four', '24-hour'], ['twelve', '12-hour']], card, value => updateClock(c => { c.hour_cycle = value as ClockSpec['hour_cycle']; }));
       if (clock.content !== 'time') select('Date format', clock.date_format, [['long', 'Tuesday, 10 November 2026'], ['short', '10 Nov 2026'], ['iso', '2026-11-10'], ['weekday', 'Tuesday']], card, value => updateClock(c => { c.date_format = value as ClockSpec['date_format']; }));
+    } else if (block.source.kind === 'qr_code') {
+      const qr = block.source;
+      select('QR source', qr.binding.connection_id, qrDatasets.map(d => [d.connection_id, d.connection_label ?? d.connection_id]), card,
+        id => updateBlock(b => { if (b.source.kind === 'qr_code') b.source.binding.connection_id = id; }));
+      numeric('QR size (px)', qr.size, 29, 512, card, size => updateBlock(b => { if (b.source.kind === 'qr_code') b.source.size = size; }));
     } else if (block.source.kind === 'icon') {
       const source = block.source;
       const updateIcon = (fn: (source: Extract<Block['source'], {kind: 'icon'}>) => void) => updateBlock(b => { if (b.source.kind === 'icon') fn(b.source); });
@@ -1025,13 +1035,13 @@ function buildInspector() {
     card.append(sourceOptions);
     const styles = section(elementName(block), stylePane); styles.dataset.block = block.id;
     const typography = node('div', 'field-grid'); styles.append(typography);
-    if (block.source.kind !== 'icon') {
+    if (block.source.kind !== 'icon' && block.source.kind !== 'qr_code') {
       numeric('Font size (px)', block.font_size, 8, 256, typography, value => updateBlock(b => { b.font_size = value; }));
       select('Font weight', block.font_weight ?? 'bold', [['bold','Bold'],['regular','Regular']], typography,
         value => updateBlock(b => { if (value === 'regular') b.font_weight = 'regular'; else delete b.font_weight; }));
     }
     select('Alignment', block.align ?? 'left', [['left', 'Left'], ['center', 'Centre'], ['right', 'Right']], typography, value => updateBlock(b => { b.align = value; }));
-    if (block.source.kind !== 'icon') select('Overflow', block.overflow ?? 'wrap', [['wrap', 'Wrap'], ['clip', 'Clip'], ['ellipsis', 'Ellipsis']], styles, value => updateBlock(b => { b.overflow = value; }));
+    if (block.source.kind !== 'icon' && block.source.kind !== 'qr_code') select('Overflow', block.overflow ?? 'wrap', [['wrap', 'Wrap'], ['clip', 'Clip'], ['ellipsis', 'Ellipsis']], styles, value => updateBlock(b => { b.overflow = value; }));
   });
   action(editingContents() ? '+ Add text element' : '+ Add text block', editingContents() ? 'Add text element' : 'Add text block', content, () => {
     if (designSession) addDesignBlock('text'); else if (c.content_layout === 'positioned') addElement('text'); else updateComponent(c => { c.blocks.push(newBlock()); });
@@ -1642,11 +1652,16 @@ function buildConnections() {
   enabled.onchange = () => { current.enabled = enabled.checked; connectionButtons(); }; enabledLabel.append(enabled, document.createTextNode('Enabled')); fields.append(enabledLabel);
   const interval = node('input'); interval.type = 'number'; interval.min = String(definition.min_poll_secs); interval.max = '86400'; interval.step = '1'; interval.required = true; interval.value = String(current.poll_interval_secs);
   interval.oninput = () => { current.poll_interval_secs = interval.valueAsNumber; connectionButtons(); };
-  label('Update interval (seconds)', interval, fields);
+  if (definition.id !== 'qr.code') label('Update interval (seconds)', interval, fields);
   const sourceSettings = node('div', 'source-settings'); fields.append(sourceSettings);
   const forecast = node('details', 'advanced forecast-options'); forecast.append(node('summary', '', 'Forecast options'));
   const forecastFields = node('div', 'source-settings'); forecast.append(forecastFields);
   for (const field of definition.settings) {
+    if (definition.id === 'qr.code') {
+      const wifi = current.settings.format === 'wifi';
+      if (field.id === 'content' && wifi || ['ssid','security','password','hidden'].includes(field.id) && !wifi
+          || field.id === 'password' && current.settings.security === 'open') continue;
+    }
     const group = node('div', 'connection-setting');
     if (field.input.type === 'table' || field.input.type === 'secret' || field.input.type === 'url' || field.input.type === 'text' && field.input.multiline) group.classList.add('full-width');
     const forecastOption = definition.id === 'weather.open-meteo' && ['forecast_hours', 'forecast_days', 'rain_threshold'].includes(field.id);
@@ -1705,7 +1720,9 @@ function buildConnections() {
       if (!field.required) { const option = node('option', '', 'Not set'); option.value = ''; input.append(option); }
       for (const choice of inputDefinition.options) { const option = node('option', '', choice.label); option.value = choice.value; input.append(option); }
       input.value = typeof value === 'string' ? value : '';
-      input.onchange = () => { current.settings[field.id] = input.value === '' ? null : input.value; connectionButtons(); };
+      input.onchange = () => { current.settings[field.id] = input.value === '' ? null : input.value;
+        if (definition.id === 'qr.code') renderConnections(); else connectionButtons();
+      };
       input.required = field.required;
     } else if (inputDefinition.type === 'text' && inputDefinition.multiline) {
       input = node('textarea'); input.rows = 3; input.maxLength = inputDefinition.max_bytes; input.required = field.required; input.value = typeof value === 'string' ? value : '';
@@ -1744,7 +1761,8 @@ function buildConnections() {
         input.oninput = () => { current.settings[field.id] = input.value; connectionButtons(); };
       }
     }
-    label(field.label, input, group);
+    const qrLabels: Record<string,string> = { url: 'Web address', text: 'Text to encode', phone: 'Phone number', sms: 'SMS number', email: 'Email address' };
+    label(definition.id === 'qr.code' && field.id === 'content' ? qrLabels[String(current.settings.format)] ?? field.label : field.label, input, group);
     if (inputDefinition.type === 'boolean') input.parentElement!.classList.add('boolean-setting');
     if (field.help) group.append(node('small', 'field-help', field.help));
   }
@@ -2008,7 +2026,7 @@ function renderDesignerState() {
   $('design-feedback').classList.toggle('error',!!session.error);
   $('design-feedback').classList.toggle('clipping-warning',!session.error&&designHasOverflow());
   const width=$<HTMLInputElement>('design-width'); width.max=String(Math.max(session.previous.state.layout.display.width,c.rect.width)); width.min=String(Math.max(32,2*c.padding+1)); if (document.activeElement!==width) width.value=String(c.rect.width);
-  const fonts=[...new Set(c.blocks.filter(block=>block.source.kind!=='icon').map(block=>block.font_size))]; const size=$<HTMLSelectElement>('design-text-size'); size.value=fonts.length===1?String(fonts[0]):''; size.disabled=c.content_layout==='positioned';
+  const fonts=[...new Set(c.blocks.filter(block=>block.source.kind!=='icon'&&block.source.kind!=='qr_code').map(block=>block.font_size))]; const size=$<HTMLSelectElement>('design-text-size'); size.value=fonts.length===1?String(fonts[0]):''; size.disabled=c.content_layout==='positioned';
   button('design-library-retry').hidden=designLibraryLoaded;
   button('design-fit').disabled=session.busy||!c.blocks.length;
   if(document.activeElement!==$('design-connection'))$<HTMLSelectElement>('design-connection').value=session.source??'';
@@ -2073,5 +2091,5 @@ button('design-library-reload').onclick=async()=>{try{await loadDesignLibrary();
 button('design-library-retry').onclick=async()=>{try{await loadDesignLibrary();if(designSession)designSession.libraryConflict=false;render(false);notice('Design library reloaded. You can save your draft again.');}catch(error){notice(String(error),true);}};
 button('design-fit').onclick=()=>{if(designSession){designSession.recordFit=capture();designSession.automatic=true;designSession.needsFit=true;designSession.fixedWidth=undefined;queuePreview();}};
 $<HTMLInputElement>('design-width').oninput=()=>{if(designSession){const width=$<HTMLInputElement>('design-width').valueAsNumber;change(layout=>{designSession!.automatic=true;designSession!.fixedWidth=width;layout.components[0]!.rect.width=width;},'design.width',false);}};
-$<HTMLSelectElement>('design-text-size').onchange=()=>{if(designSession){const size=Number($<HTMLSelectElement>('design-text-size').value);if(!size)return;change(layout=>{designSession!.automatic=true;for(const block of layout.components[0]!.blocks)if(block.source.kind!=='icon')block.font_size=size;});}};
+$<HTMLSelectElement>('design-text-size').onchange=()=>{if(designSession){const size=Number($<HTMLSelectElement>('design-text-size').value);if(!size)return;change(layout=>{designSession!.automatic=true;for(const block of layout.components[0]!.blocks)if(block.source.kind!=='icon'&&block.source.kind!=='qr_code')block.font_size=size;});}};
 button('design-flow-toggle').onclick=()=>{if(!designSession)return;if(component()?.content_layout==='positioned'){designSession.automatic=true;useFlow();}else{designSession.automatic=false;void enterContents();}};

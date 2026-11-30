@@ -8,9 +8,10 @@
 - `daily-quote`: an online daily quote with optional personal/mixed selection.
 - `generic-json`: typed JSON Pointer mappings with optional private headers.
 - `google-calendar`: host-owned OAuth and privacy-filtered calendar agendas.
-- `bindings.example.json`: local module registration for all eight plugins.
+- `qr-code`: [offline QR codes](../docs/usage/qr-code.md) for links, text, Wi-Fi and contact actions.
+- `bindings.example.json`: module registrations for these plugins.
 
-All compile to portable Wasm and use host HTTP, settings, dataset publication,
+Plugins compile to portable Wasm and use host settings, dataset publication,
 polling, caching, and rendering. Definitions/templates currently live in
 `examples/simulator/connectors.json`; package installation and the stable plugin
 contract are not finalised. See [setup](../docs/usage/weather-and-rss.md) and

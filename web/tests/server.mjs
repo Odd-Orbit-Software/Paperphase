@@ -60,6 +60,8 @@ writeFileSync(bindings, JSON.stringify({ schema_version: 1, bindings: [
   {connector_id:'environment.air-quality',wasm:airModule,source_url:`http://127.0.0.1:${air.address().port}/air`,origin_interval_secs:60,stale_after_secs:7200},
   {connector_id:'daily.quote',wasm:quoteModule,source_url:`http://127.0.0.1:${quote.address().port}/today`,origin_interval_secs:60,stale_after_secs:172800},
   {connector_id:'generic.json',wasm:jsonModule,source_setting:'url',request_headers:{authorization:'authorization','x-api-key':'api_key'},origin_interval_secs:30,stale_after_secs:900},
+  { connector_id: 'qr.code', wasm: resolve('../target/wasm32-unknown-unknown/release/paperphase_qr_code_plugin.wasm'), offline: true,
+    work_budget: {response_bytes: 65536, fuel: 300000000}, stale_after_secs: 604800 },
   { connector_id: 'rss.headlines', wasm: rssModule, source_setting: 'feed_url', origin_interval_secs: 2, stale_after_secs: 21600 },
 ] }));
 // Cold records with later automatic deadlines make Fetch now deterministic.

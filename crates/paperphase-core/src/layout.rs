@@ -189,6 +189,10 @@ pub enum TextSource {
     Field {
         binding: Binding,
     },
+    QrCode {
+        binding: Binding,
+        size: u16,
+    },
     Clock {
         clock: ClockSpec,
     },
@@ -209,6 +213,7 @@ impl TextSource {
     pub fn binding(&self) -> Option<&Binding> {
         match self {
             Self::Field { binding }
+            | Self::QrCode { binding, .. }
             | Self::Icon {
                 icon: IconReference::Field { binding },
                 ..
@@ -496,6 +501,21 @@ impl Layout {
                     TextSource::Field { binding } => {
                         binding.validate(&path)?;
                         text_bytes += binding.prefix.len() + binding.suffix.len();
+                    }
+                    TextSource::QrCode { binding, size } => {
+                        binding.validate(&path)?;
+                        require(
+                            (29..=512).contains(size),
+                            &path,
+                            "QR size must be 29–512 pixels",
+                        )?;
+                        require(
+                            binding.prefix.is_empty()
+                                && binding.suffix.is_empty()
+                                && binding.decimals.is_none(),
+                            &path,
+                            "QR bindings require an unformatted module matrix",
+                        )?;
                     }
                     TextSource::Icon {
                         pack_id,

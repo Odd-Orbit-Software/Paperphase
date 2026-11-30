@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 
 async function properties(page: Page, tab: 'Content' | 'Position' | 'Style') {
   await page.getByRole('tab', {name: tab, exact: true}).click();
@@ -879,4 +879,36 @@ test('a saved RSS group provides a combined headline template on the display', a
   expect(component.blocks[1].source.binding).toMatchObject({connection_id:'rss.browser',dataset_id:'combined-headlines'});
   const preview=await (await request.post('/api/preview',{data:state.layout})).json();
   expect(preview.components.find((c:{id:string})=>c.id===component.id).state).toBe('fresh');
+});
+
+test('a local Wi-Fi QR source renders a scannable component without copying its password into the layout', async ({page,request},testInfo) => {
+  await page.goto('/');
+  await page.getByRole('button',{name:'Data sources',exact:true}).click();
+  await page.getByRole('button',{name:'Add data source',exact:true}).click();
+  await page.getByRole('button',{name:/^QR code/}).click();
+  await page.getByLabel('Connection name',{exact:true}).fill('Guest Wi-Fi');
+  await page.getByLabel('QR format').selectOption('wifi');
+  await page.getByLabel('Network name (SSID)').fill('Paperphase fixture');
+  await page.getByLabel('Wi-Fi password',{exact:true}).fill('fixture123');
+  await page.getByRole('checkbox',{name:'Enabled',exact:true}).check();
+  await page.getByRole('button',{name:'Save connection',exact:true}).click();
+  await expect(page.locator('#connections-notice')).toHaveText('Connection settings saved.');
+  const connections = await (await request.get('/api/connections')).json();
+  const source = connections.connections.find((c:{label:string}) => c.label === 'Guest Wi-Fi');
+  expect(source.settings.password).toBeUndefined();
+  expect(source.secret_present).toContain('password');
+  await expect(page.locator(`[data-fetch-id="${source.id}"]`)).toContainText('Last fetched');
+  await page.getByRole('button',{name:'Back to display',exact:true}).click();
+  await page.getByRole('button',{name:'Edit layout',exact:true}).click();
+  await insertComponent(page,'Add Scannable QR code from Guest Wi-Fi');
+  await page.getByRole('button',{name:'Save to display',exact:true}).click();
+  await expect(page.getByRole('button',{name:'Edit layout',exact:true})).toBeVisible();
+  const state = await (await request.get('/api/state')).json();
+  const qr = state.layout.components.find((c:{blocks: {source:{kind:string}}[]}) => c.blocks.some(b => b.source.kind === 'qr_code'));
+  expect(qr.blocks[0].source.binding.connection_id).toBe(source.id);
+  expect(JSON.stringify(state.layout)).not.toContain('fixture123');
+  const preview = await (await request.post('/api/preview',{data: state.layout})).json();
+  const report = preview.components.find((c:{id:string}) => c.id === qr.id);
+  expect(report.warnings).toEqual([]);
+  writeFileSync(testInfo.outputPath('wifi-qr.png'), Buffer.from(preview.png_base64, 'base64'));
 });

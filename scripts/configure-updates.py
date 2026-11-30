@@ -10,7 +10,7 @@ from pathlib import Path
 LABELS = {'weather.open-meteo': 'Open-Meteo weather', 'rss.headlines': 'RSS headlines',
           'calendar.google': 'Google Calendar', 'transport.luas': 'Luas',
           'transport.dublin-bus': 'Dublin Bus', 'environment.air-quality': 'Air quality',
-          'daily.quote': 'Daily quote', 'generic.json': 'JSON data',
+          'daily.quote': 'Daily quote', 'qr.code': 'QR code', 'generic.json': 'JSON data',
           'example.temperature': 'Temperature connector'}
 
 

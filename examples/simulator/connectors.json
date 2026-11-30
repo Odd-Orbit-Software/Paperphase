@@ -2960,6 +2960,136 @@
           }
         }
       ]
+    },
+    {
+      "id": "qr.code",
+      "name": "QR code",
+      "description": "Create a scannable code on this device for a link, text, Wi-Fi, email, phone or SMS.",
+      "min_poll_secs": 1,
+      "default_poll_secs": 86400,
+      "settings": [
+        {
+          "id": "format",
+          "label": "QR format",
+          "required": true,
+          "input": {
+            "type": "choice",
+            "options": [
+              {
+                "value": "url",
+                "label": "Web address"
+              },
+              {
+                "value": "text",
+                "label": "Plain text"
+              },
+              {
+                "value": "wifi",
+                "label": "Wi-Fi network"
+              },
+              {
+                "value": "email",
+                "label": "Email address"
+              },
+              {
+                "value": "phone",
+                "label": "Phone number"
+              },
+              {
+                "value": "sms",
+                "label": "SMS number"
+              }
+            ],
+            "default": "url"
+          }
+        },
+        {
+          "id": "content",
+          "label": "Content",
+          "input": {
+            "type": "text",
+            "multiline": true,
+            "max_bytes": 512
+          }
+        },
+        {
+          "id": "ssid",
+          "label": "Network name (SSID)",
+          "input": {
+            "type": "text",
+            "max_bytes": 32
+          }
+        },
+        {
+          "id": "security",
+          "label": "Wi-Fi security",
+          "required": true,
+          "input": {
+            "type": "choice",
+            "options": [
+              {
+                "value": "wpa",
+                "label": "WPA / WPA2 Personal"
+              },
+              {
+                "value": "open",
+                "label": "Open network"
+              }
+            ],
+            "default": "wpa"
+          }
+        },
+        {
+          "id": "password",
+          "label": "Wi-Fi password",
+          "help": "Anyone who scans the code can read the Wi-Fi credentials.",
+          "input": {
+            "type": "secret",
+            "max_bytes": 64
+          }
+        },
+        {
+          "id": "hidden",
+          "label": "Hidden network",
+          "input": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      ],
+      "templates": [
+        {
+          "id": "qr-code",
+          "name": "Scannable QR code",
+          "component": {
+            "id": "qr-code",
+            "rect": {
+              "x": 0,
+              "y": 0,
+              "width": 168,
+              "height": 186
+            },
+            "padding": 4,
+            "border": false,
+            "blocks": [
+              {
+                "id": "code",
+                "source": {
+                  "kind": "qr_code",
+                  "size": 160,
+                  "binding": {
+                    "connection_id": "template",
+                    "dataset_id": "qr",
+                    "field_id": "matrix",
+                    "row": 0
+                  }
+                },
+                "align": "center"
+              }
+            ]
+          }
+        }
+      ]
     }
   ]
 }
