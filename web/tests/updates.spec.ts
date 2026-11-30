@@ -78,3 +78,76 @@ test('Update all confirms one device-owned batch with the selected release chann
   await expect(page.getByRole('button',{name:'Update all',exact:true})).toBeDisabled();
   expect(starts).toBe(1);
 });
+
+test('a healthy app clears a transient restart notice and enables controls without a reload', async ({page}) => {
+  let held = false;
+  let refreshes = 0;
+  let polls = 0;
+  let offline = false;
+  await page.route('**/api/state', async route => {
+    if (offline) return route.abort();
+    const response = await route.fetch();
+    await route.fulfill({json:{...await response.json(), updating:held}});
+    polls++;
+  });
+  await page.route('**/api/refresh', route => {
+    refreshes++;
+    held = true;
+    return route.fulfill({status:423,json:{error:'Paperphase is updating. Wait for the restart before making changes.'}});
+  });
+  await page.goto('/');
+  const refresh = page.getByRole('button',{name:'Refresh display',exact:true});
+  await refresh.click();
+  await expect(page.locator('#notice')).toContainText('Wait for the restart');
+  await expect(refresh).toBeDisabled();
+  const designs = page.getByRole('button',{name:'Component designs',exact:true});
+  await expect(designs).toBeDisabled();
+  offline = true;
+  await page.waitForEvent('requestfailed', {predicate: request => request.url().endsWith('/api/state')});
+  await expect(page.locator('#notice')).toBeVisible();
+  offline = false;
+  held = false;
+  await expect(page.locator('#notice')).toBeHidden();
+  await expect(refresh).toBeEnabled();
+  await expect(designs).toBeEnabled();
+  expect(refreshes).toBe(1);
+
+  await page.route('**/api/refresh', route => route.fulfill({status:503,json:{error:'Display unavailable'}}));
+  await refresh.click();
+  await expect(page.locator('#notice')).toContainText('Display unavailable');
+  const afterFailure = polls;
+  await expect.poll(() => polls).toBeGreaterThan(afterFailure + 1);
+  await expect(page.locator('#notice')).toContainText('Display unavailable');
+});
+
+test('a preview racing the update lock resumes with the original unsaved draft', async ({page}) => {
+  let held = false;
+  let locked = 0;
+  let retryDraft = '';
+  await page.route('**/api/state', async route => {
+    const response = await route.fetch();
+    await route.fulfill({json:{...await response.json(),updating:held}});
+  });
+  await page.route('**/api/preview',async route=>{
+    const body = route.request().postData() ?? '';
+    if (!body.includes('Keep my draft through restart')) return route.continue();
+    if (!locked || held) {
+      locked++;
+      held = true;
+      return route.fulfill({status:423,json:{error:'Paperphase is updating. Wait for the restart before making changes.'}});
+    }
+    retryDraft = body;
+    return route.continue();
+  });
+  await page.goto('/');
+  await page.getByRole('button',{name:'Edit layout',exact:true}).click();
+  await page.locator('#component-list [data-component=header]').click();
+  const text = page.getByRole('textbox',{name:'Text',exact:true}).first();
+  await text.fill('Keep my draft through restart');
+  await expect(page.locator('#device-status')).toHaveText('Updating software');
+  held = false;
+  await expect.poll(()=>retryDraft).toContain('Keep my draft through restart');
+  await expect(page.locator('#notice')).toBeHidden();
+  await expect(text).toHaveValue('Keep my draft through restart');
+  await expect(page.getByRole('button',{name:'Save to display',exact:true})).toBeEnabled();
+});

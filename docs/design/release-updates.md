@@ -179,7 +179,11 @@ future foundation work.
 The read-only supervisor endpoint survives main-app replacement. It exposes only
 public transaction progress and limits browser CORS reads to the same hostname
 and configured app port. The editor CSP permits that specific status origin.
-The browser reconnects to the normal app afterward. Bundled setup/recovery help
+The editor polls the workspace after a restart. Once the service releases its
+update lock and the update job finishes, the editor clears HTTP 423 notices,
+restores controls and retries any deferred preview using the current draft.
+Saves and manual refreshes still require an explicit owner action. Other errors
+stay visible. Bundled setup/recovery help
 is served by both processes, so recovery guidance is available during downtime.
 
 ## Owner interface

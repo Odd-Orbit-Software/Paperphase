@@ -189,11 +189,19 @@ async function api<T>(path: string, options?: RequestInit): Promise<T> {
   }
   return response.json() as Promise<T>;
 }
-function notice(message = '', error = false) {
+function isUpdateLock(error: unknown): error is ApiFailure {
+  return error instanceof ApiFailure && error.status === 423;
+}
+function setNotice(target: HTMLElement, message: unknown, error: boolean) {
+  const locked = isUpdateLock(message);
+  target.toggleAttribute('data-update-lock-notice', locked);
+  target.hidden = !message;
+  target.textContent = locked ? message.message : String(message);
+  target.classList.toggle('error', error && !locked);
+}
+function notice(message: unknown = '', error = false) {
   displayNoticePending = false;
-  $('notice').hidden = !message;
-  $('notice').textContent = message;
-  $('notice').classList.toggle('error', error);
+  setNotice($('notice'), message, error);
 }
 function dirty() { if (designSession) return !equal(component(), designSession.baseline); return editing && (!equal(draft, saved.layout) || !equal(draftSettings, saved.refresh_settings)); }
 function active() { return editing && viewingDraft && !saving && !updatingSoftware && !saved.updating; }
@@ -298,7 +306,7 @@ async function enterContents() {
     const replacement = positioned(current, report?.blocks ?? []);
     change(layout => { layout.components[layout.components.findIndex(c => c.id === id)] = replacement; });
     contentMode = true; selectedElement = current.blocks[0]?.id ?? null; autoFit = true; render();
-  } catch (error) { notice(String(error), true); }
+  } catch (error) { notice(error, true); }
   finally { converting = false; if (selected === id && active()) renderInspector(); }
 }
 function leaveContents() { if (designSession) { void closeDesigner(); return; } if (drag) endDrag(); contentMode = false; selectedElement = null; autoFit = true; render(); }
@@ -314,7 +322,13 @@ function queuePreview() {
   previewAbort?.abort();
   previewTimer = window.setTimeout(() => { void preview(); }, 120);
 }
+let previewAfterUpdate = false;
 async function preview() {
+  if (updatingSoftware || saved.updating) {
+    previewAfterUpdate = true;
+    return;
+  }
+  previewAfterUpdate = false;
   const sequence = ++previewSequence;
   previewAbort?.abort();
   previewAbort = new AbortController();
@@ -342,7 +356,11 @@ async function preview() {
     if (designSession) { designSession.ready=true; designSession.error=''; render(false); }
     renderReport();
   } catch (error) {
-    if (sequence === previewSequence && !(error instanceof DOMException && error.name === 'AbortError')) { if (designSession) { designSession.ready=false; designSession.error=String(error); render(false); } else notice(String(error), true); }
+    if (sequence === previewSequence && isUpdateLock(error)) {
+      previewAfterUpdate = true;
+      return;
+    }
+    if (sequence === previewSequence && !(error instanceof DOMException && error.name === 'AbortError')) { if (designSession) { designSession.ready=false; designSession.error=String(error); render(false); } else notice(error, true); }
   }
 }
 function renderReport() {
@@ -366,6 +384,7 @@ function render(rebuildInspector = true) {
   $('display-pages').hidden = !active() || !!designSession || editingContents();
   if (!$('display-pages').hidden && rebuildInspector) retainFocus($('page-controls'),buildPageControls);
   if (!designSession) { button('refresh').hidden=false; button('designs-main').hidden=false; }
+  button('designs-main').disabled = !!saved.updating || updatingSoftware;
   button('edit').hidden = editing;
   button('edit').disabled = !connected;
   $('draft-badge').hidden = !editing;
@@ -420,7 +439,7 @@ function render(rebuildInspector = true) {
     button('refresh').hidden=true;button('edit').hidden=true;button('designs-main').hidden=true;
     if(!isDirty){button('save').hidden=true;button('discard').hidden=true;}
   }
-  if(updatingSoftware||saved.updating){for(const id of ['edit','save','discard','refresh','designs-main'])button(id).disabled=true;}
+  if(updatingSoftware||saved.updating){for(const id of ['edit','save','discard','refresh'])button(id).disabled=true;}
   fit();
 }
 function renderDevice(){
@@ -1222,7 +1241,7 @@ async function save() {
     ++previewSequence; previewAbort?.abort(); window.clearTimeout(previewTimer);
     notice(result.phase === 'paused' ? 'Saved. Display updates are paused for quiet hours.' : result.phase === 'pending' ? 'Saved. A display update is pending.' : result.phase === 'refreshing' ? 'Saved. The simulator is refreshing.' : 'Saved. The display is already up to date.');
     displayNoticePending = result.phase !== 'idle';
-  } catch (error) { notice(String(error), true); }
+  } catch (error) { notice(error, true); }
   finally { saving = false; render(); }
 }
 button('edit').onclick = () => {
@@ -1236,7 +1255,7 @@ button('discard').onclick = async () => {
     const current = await api<Workspace>('/api/state');
     saved = current; draft = clone(current.layout); draftSettings = clone(current.refresh_settings); contentMode = false; selectedElement = null; editing = false; viewingDraft = false; selected = null; conflict = false;
     ++previewSequence; previewAbort?.abort(); window.clearTimeout(previewTimer); notice(); showPage('display'); render(); updateStatus();
-  } catch (error) { notice(String(error), true); }
+  } catch (error) { notice(error, true); }
 };
 button('save').onclick = () => { void save(); };
 button('view-current').onclick = () => { if (drag) endDrag(); viewingDraft = false; render(); };
@@ -1262,8 +1281,8 @@ button('refresh').onclick = async () => {
     notice(result.phase === 'paused' ? 'Refresh queued until quiet hours end.' : result.phase === 'idle' ? 'The display is already up to date.' : 'Refreshing the saved layout.');
     displayNoticePending = result.phase !== 'idle';
     await poll();
-  } catch (error) { notice(String(error), true); }
-  finally { button('refresh').disabled = !connected; }
+  } catch (error) { notice(error, true); }
+  finally { button('refresh').disabled = !connected || updatingSoftware || !!saved.updating; }
 };
 $('grid').onchange = () => render(false);
 button('zoom-fit').onclick = () => { autoFit = true; fit(); };
@@ -1341,12 +1360,25 @@ function updateStatus() {
   $('host-address').textContent = onLan ? location.host : saved.addresses[0] ?? location.host;
   $('host-address').title = ['Browser address: ' + location.host, ...saved.addresses].join('\n');
 }
+let pollingWorkspace = false;
 async function poll() {
   void updatePanel.poll();
-  if (saving || drag) return;
+  if (saving || drag || pollingWorkspace) return;
+  pollingWorkspace = true;
   try {
     const current = await api<Workspace>('/api/state');
     if (saving || drag) return;
+    const updateLockChanged = saved.updating !== current.updating;
+    saved.updating = current.updating;
+    if (!current.updating && !updatingSoftware) {
+      for (const target of document.querySelectorAll<HTMLElement>('[data-update-lock-notice]')) {
+        setNotice(target, '', false);
+      }
+      if (previewAfterUpdate) {
+        previewAfterUpdate = false;
+        if (editing && viewingDraft) queuePreview();
+      }
+    }
     const dataChanged = current.data_revision !== saved.data_revision || current.frame_id.split('-').slice(0, -1).join('-') !== saved.frame_id.split('-').slice(0, -1).join('-');
     if (dataChanged) {
       const updated = await api<Dataset[]>('/api/catalog');
@@ -1359,9 +1391,9 @@ async function poll() {
     const rotationChanged=current.rotation_epoch!==saved.rotation_epoch;
     saved.displayed_page=current.displayed_page; saved.rotation_epoch=current.rotation_epoch; saved.rotations=current.rotations; updateRotationStatus();
     if(rotationChanged&&editing&&viewingDraft&&!designSession)queuePreview();
-    saved.updating=current.updating; saved.mode=current.mode;saved.display_frame_available=current.display_frame_available;saved.display_warning=current.display_warning;
-    if (designSession) { const minute=Math.floor(current.clock_now/60); if(minute!==draftMinute&&component()?.blocks.some(block=>block.source.kind==='clock')){draftMinute=minute;queuePreview();} connected=true; saved.phase=current.phase; saved.refresh=current.refresh; saved.clock_now=current.clock_now; saved.data_revision=current.data_revision; updateStatus(); return; }
-    const changed = rotationChanged || !connected || current.revision !== saved.revision || current.frame_id !== saved.frame_id || current.displayed_revision !== saved.displayed_revision || current.phase !== saved.phase;
+    saved.mode=current.mode;saved.display_frame_available=current.display_frame_available;saved.display_warning=current.display_warning;
+    if (designSession) { const minute=Math.floor(current.clock_now/60); if(minute!==draftMinute&&component()?.blocks.some(block=>block.source.kind==='clock')){draftMinute=minute;queuePreview();} connected=true; saved.phase=current.phase; saved.refresh=current.refresh; saved.clock_now=current.clock_now; saved.data_revision=current.data_revision; updateStatus(); if(updateLockChanged)render(false); return; }
+    const changed = updateLockChanged || rotationChanged || !connected || current.revision !== saved.revision || current.frame_id !== saved.frame_id || current.displayed_revision !== saved.displayed_revision || current.phase !== saved.phase;
     connected = true;
     if (editing) {
       if (current.revision !== saved.revision && !conflict) { conflict = true; notice('A newer layout was saved in another tab. Your draft is retained. Discard to load the newer layout.', true); }
@@ -1377,6 +1409,7 @@ async function poll() {
     // Polling must not replace focused component buttons every second.
     if (changed) render(false);
   } catch { connected = false; if (saved) { updateStatus(); render(false); } }
+  finally { pollingWorkspace = false; }
 }
 let pollTimer = 0;
 async function loadMetadata() {
@@ -1424,7 +1457,7 @@ async function start() {
     $('loading-message').textContent = 'Check that the service is running, then retry. Your saved display has not changed.';
     $('device-status').textContent = 'Service unavailable';
     button('retry-start').hidden = false; button('edit').disabled = true;
-    notice(String(error), true);
+    notice(error, true);
   } finally { button('retry-start').disabled = false; }
 }
 button('retry-start').onclick = () => { notice(); void start(); };
@@ -1447,8 +1480,8 @@ let connectionIsNew = false;
 let googleStatus: GoogleStatus | undefined;
 const connectionDialog = () => $<HTMLDialogElement>('connections-dialog');
 function connectionDirty() { return !!connectionDraft && JSON.stringify(connectionDraft) !== connectionBaseline; }
-function connectionNotice(message = '', error = false) {
-  const target = $('connections-notice'); target.hidden = !message; target.textContent = message; target.classList.toggle('error', error);
+function connectionNotice(message: unknown = '', error = false) {
+  setNotice($('connections-notice'), message, error);
 }
 function connectionButtons() {
   const save = $('connection-save') as HTMLButtonElement | null;
@@ -1505,7 +1538,7 @@ function renderGoogleAccounts() {
         if (!await confirmAction(`Disconnect ${account.label}?`, 'This removes the saved account access from this Paperphase. You can also revoke access in your Google Account.', 'Disconnect account')) return;
         connectionBusy = true; connectionButtons();
         try { googleStatus = await api<GoogleStatus>(`/api/google/accounts/${encodeURIComponent(account.id)}`, {method:'DELETE'}); renderGoogleAccounts(); connectionNotice('Account disconnected from this Pi.'); $('google-panel').querySelector<HTMLElement>('h2')?.focus(); }
-        catch (error) { connectionNotice(String(error), true); }
+        catch (error) { connectionNotice(error, true); }
         finally { connectionBusy = false; connectionButtons(); }
       };
       row.append(choose, reconnect, remove); parent.append(row);
@@ -1548,7 +1581,7 @@ function renderGoogleAccounts() {
       imported=candidate;client.value=preview.client_id;client.readOnly=true;secret.value='';secret.disabled=true;secret.required=false;secret.placeholder='Included in imported JSON';redirect.value=preview.redirect_uri;
       registered.replaceChildren(...preview.redirect_uris.map(uri=>{const option=node('option','',uri);option.value=uri;return option;}));registered.value=preview.redirect_uri;registeredLabel.hidden=false;redirectLabel.hidden=true;reset.hidden=false;
       importHelp.textContent='Client JSON ready to save. Check the client ID and registered callback below. Nothing has been saved yet.'; connectionNotice();
-    } catch(error) {connectionNotice(String(error),true);file.value='';}
+    } catch(error) {connectionNotice(error,true);file.value='';}
     finally{connectionBusy=false;connectionButtons();if(imported)save.focus();}
   };
   const save = node('button', 'secondary', 'Save Google setup'); save.type = 'submit'; config.append(save);
@@ -1558,7 +1591,7 @@ function renderGoogleAccounts() {
       if(imported){await api('/api/google/config/import',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({client_json:imported,redirect_uri:registered.value,save:true})});googleStatus=await api<GoogleStatus>('/api/google');}
       else googleStatus = await api<GoogleStatus>('/api/google/config', {method: 'PUT', headers: {'Content-Type':'application/json'}, body: JSON.stringify({client_id:client.value.trim(), client_secret:secret.value, redirect_uri:redirect.value.trim()})});
       imported=undefined;file.value='';secret.value='';renderGoogleAccounts(); $('google-setup').setAttribute('open',''); connectionNotice('Google setup saved. You can connect using your own client below.'); $('google-panel').querySelector<HTMLElement>('h2')?.focus();
-    } catch (error) { connectionNotice(String(error), true); }
+    } catch (error) { connectionNotice(error, true); }
     finally { connectionBusy = false; connectionButtons(); }
   };
   if(status.configured){const own=node('button','secondary','Connect using my client');own.type='button';own.disabled=status.accounts.length>=8;own.onclick=()=>{void linkGoogle(accountLabel.value,'private');};setup.append(own);}
@@ -1570,7 +1603,7 @@ async function linkGoogle(label: string, mode: 'shared' | 'private' = 'shared', 
     const result = await api<{url:string}>('/api/google/begin', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({label,mode,...(accountId?{account_id:accountId}:{})})});
     if (pendingCalendar) sessionStorage.setItem('paperphase.pending-source', 'calendar.google');
     window.location.assign(result.url);
-  } catch (error) { connectionNotice(String(error), true); connectionBusy = false; connectionButtons(); }
+  } catch (error) { connectionNotice(error, true); connectionBusy = false; connectionButtons(); }
 }
 function beginConnection(connection?: Connection, chosenDefinition?: ConnectorDefinition) {
   if (connectionDraft || connectionBusy) return;
@@ -1771,7 +1804,7 @@ function buildConnections() {
   const discard = node('button', '', 'Discard form'); discard.type = 'button'; discard.onclick = async () => {
     connectionDraft = undefined; connectionBaseline = ''; connectionConflict = false;
     $('connection-properties').replaceChildren(); connectionBusy = true; connectionButtons();
-    try { await loadConnections(); connectionNotice(); } catch (error) { connectionNotice(String(error), true); }
+    try { await loadConnections(); connectionNotice(); } catch (error) { connectionNotice(error, true); }
     finally { connectionBusy = false; connectionButtons(); }
   };
   const save = node('button', 'primary', 'Save connection'); save.type = 'submit'; save.id = 'connection-save'; actions.append(discard, save);
@@ -1819,7 +1852,7 @@ async function fetchConnection(id: string) {
   try {
     await api(`/api/connections/${encodeURIComponent(id)}/fetch`, { method: 'POST' });
     connectionNotice('Fetch started using saved settings. The display will update through its refresh policy.');
-  } catch (error) { connectionNotice(String(error), true); }
+  } catch (error) { connectionNotice(error, true); }
   await refreshConnectionStatus();
 }
 async function writeConnection(remove: boolean) {
@@ -1832,7 +1865,7 @@ async function writeConnection(remove: boolean) {
     // Wipe the form's secret inputs before any subsequent request can fail.
     connectionDraft = undefined; connectionBaseline = ''; $('connection-properties').replaceChildren();
     await loadConnections(); connectionNotice(remove ? 'Connection deleted.' : 'Connection settings saved.');
-  } catch (error) { if (error instanceof ApiFailure && error.status === 409) connectionConflict = true; connectionNotice(String(error), true); }
+  } catch (error) { if (error instanceof ApiFailure && error.status === 409) connectionConflict = true; connectionNotice(error, true); }
   finally { connectionBusy = false; connectionButtons(); }
 }
 async function openConnections() {
@@ -1936,7 +1969,7 @@ function buildDesignLibrary() {
       if (!await confirmAction(`Delete ${design.name}?`,'This removes the reusable design. Components already added to your display are kept.','Delete design')) return;
       remove.disabled=true;
       try { designLibrary=await api<DesignLibrary>(`/api/designs/${encodeURIComponent(design.id)}`,{method:'DELETE',headers:{'Content-Type':'application/json'},body:JSON.stringify({base_revision:designLibrary.revision})}); renderDesignLibrary(); }
-      catch (error) { $('design-library-notice').textContent=String(error); remove.disabled=false; }
+      catch (error) { if (isUpdateLock(error)) notice(error); else $('design-library-notice').textContent=String(error); remove.disabled=false; }
     }); remove.classList.add('danger'); list.append(row);
   }
 }
@@ -2062,7 +2095,7 @@ async function saveDesign() {
     designLibrary=await api<DesignLibrary>(`/api/designs/${encodeURIComponent(id)}`,{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({base_revision:designLibrary.revision,connector_id:session.connector,name:c.label,component:c})});
     if (designSession!==session) return;
     session.id=id; session.baseline=clone(c); notice(designHasOverflow()?'Design saved. Some items are clipped; you can keep editing. Your display has not changed.':'Design saved to Paperphase. Your display has not changed.');
-  } catch (error) { if (error instanceof ApiFailure && error.status===409) {designLibraryLoaded=false;session.libraryConflict=true;} notice(String(error),true); }
+  } catch (error) { if (error instanceof ApiFailure && error.status===409) {designLibraryLoaded=false;session.libraryConflict=true;} notice(error,true); }
   finally { if (designSession===session) { session.busy=false; render(false); } }
 }
 function placeDesign() {
@@ -2088,7 +2121,7 @@ button('designs-open').onclick=()=>{void openDesignLibrary();};
 button('custom-design-new').onclick=()=>{void openDesignLibrary();};
 button('design-library-back').onclick=()=>showPage('display');
 button('design-library-reload').onclick=async()=>{try{await loadDesignLibrary();$('design-library-notice').textContent='Design library reloaded. Your current component edits are kept.';renderDesignLibrary();}catch(error){$('design-library-notice').textContent=String(error);}};
-button('design-library-retry').onclick=async()=>{try{await loadDesignLibrary();if(designSession)designSession.libraryConflict=false;render(false);notice('Design library reloaded. You can save your draft again.');}catch(error){notice(String(error),true);}};
+button('design-library-retry').onclick=async()=>{try{await loadDesignLibrary();if(designSession)designSession.libraryConflict=false;render(false);notice('Design library reloaded. You can save your draft again.');}catch(error){notice(error,true);}};
 button('design-fit').onclick=()=>{if(designSession){designSession.recordFit=capture();designSession.automatic=true;designSession.needsFit=true;designSession.fixedWidth=undefined;queuePreview();}};
 $<HTMLInputElement>('design-width').oninput=()=>{if(designSession){const width=$<HTMLInputElement>('design-width').valueAsNumber;change(layout=>{designSession!.automatic=true;designSession!.fixedWidth=width;layout.components[0]!.rect.width=width;},'design.width',false);}};
 $<HTMLSelectElement>('design-text-size').onchange=()=>{if(designSession){const size=Number($<HTMLSelectElement>('design-text-size').value);if(!size)return;change(layout=>{designSession!.automatic=true;for(const block of layout.components[0]!.blocks)if(block.source.kind!=='icon'&&block.source.kind!=='qr_code')block.font_size=size;});}};

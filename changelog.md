@@ -9,6 +9,18 @@ Owner accepted the component designer and authorized its commit, merge to
 `main`, and GitHub push. This publication also includes the previously local
 UIUX redesign commit. Foundation version remains `0.1.0`.
 
+### Foundation.10 editor recovery after an update
+
+The editor clears temporary update-lock messages and restores its controls
+when the Pi accepts changes again. A draft preview interrupted by the lock
+resumes with the latest unsaved content. Saves and manual refreshes still
+require an explicit click.
+
+Chromium tests kept the tab open through a simulated restart, checked that an
+unrelated display error stayed visible, and verified that an interrupted
+preview recovered with its draft intact. The reported Pi returned a finished,
+healthy update and an unlocked workspace before the editor fix was published.
+
 ### Foundation.9 virtual display smoothing
 
 The browser uses normal image filtering for zoomed display and draft previews.
