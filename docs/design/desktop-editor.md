@@ -25,6 +25,10 @@ available to every component.
 boxes and a cropped component canvas. Existing components retain vertical flow
 until the user explicitly chooses Position → Position elements freely.
 
+The browser uses its normal image filtering when it scales the monochrome
+frame for Fit or manual zoom. The preview can show gray along edges between
+pixels. The compositor still produces a one-bit image at panel resolution.
+
 Dragging converts pointer distances from CSS pixels into native display pixels.
 Optional snapping rounds coordinates/sizes to an eight-pixel grid. Each proposed
 rectangle is checked against panel bounds, minimum size, padding/status space,

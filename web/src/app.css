@@ -89,7 +89,7 @@ main { display: flow-root; padding: 0 28px; max-width: 2000px; margin: auto; min
 #viewport { flex: 1; min-height: 230px; padding: 12px; overflow: auto; display: flex; align-items: center; justify-content: center; position: relative; background: var(--canvas); }
 #board-wrap { position: relative; flex-shrink: 0; box-shadow: 0 5px 18px #263d2c0d; }
 #board { position: absolute; left: 0; top: 0; transform-origin: top left; background: white; overflow: hidden; touch-action: none; user-select: none; }
-#frame { display: block; image-rendering: pixelated; }
+#frame { display: block; }
 #overlays, #grid-overlay { position: absolute; inset: 0; pointer-events: none; }
 #grid-overlay { display: none; background-image: linear-gradient(#49755322 1px, transparent 1px), linear-gradient(90deg, #49755322 1px, transparent 1px); background-size: 8px 8px; }
 .component-box, .element-box { position: absolute; border: 1px solid transparent; pointer-events: auto; cursor: grab; }

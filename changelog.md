@@ -9,6 +9,13 @@ Owner accepted the component designer and authorized its commit, merge to
 `main`, and GitHub push. This publication also includes the previously local
 UIUX redesign commit. Foundation version remains `0.1.0`.
 
+### Foundation.9 virtual display smoothing
+
+The browser uses normal image filtering for zoomed display and draft previews.
+Chromium screenshots from the built editor showed intermediate gray edge pixels
+at 70%, 130% and 200%. The aligned 100% preview stayed black and white. The
+source PNG kept the same SHA-256 and one-bit depth at every zoom level.
+
 ### Offline QR code plugin and GPIO button plan
 
 Added the independently versioned `qr.code` connector, QR source template,
