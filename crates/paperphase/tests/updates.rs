@@ -424,8 +424,8 @@ fn installed_plugin_updates_keep_host_grants_and_cached_data_then_run_the_new_wa
         state_schema: 1,
         update_protocol: 1,
         repository: "fixture/paperphase".into(),
-        release: "v0.1.0-plugin.2".into(),
-        version: "0.1.0".into(),
+        release: "plugin-example.temperature-v0.2.1".into(),
+        version: "0.2.1".into(),
         build: "new-plugin".into(),
         target: config.targets["example.temperature"].target.clone(),
         files: vec![package::Entry {
@@ -447,7 +447,23 @@ fn installed_plugin_updates_keep_host_grants_and_cached_data_then_run_the_new_wa
         .send()
         .unwrap();
     assert_eq!(response.status(), 202);
-    managed.wait(|s| s["job"]["phase"] == "healthy");
+    let status = managed.wait(|s| s["job"]["phase"] == "healthy");
+    let targets = status["targets"].as_array().unwrap();
+    let plugin = targets
+        .iter()
+        .find(|target| target["id"] == "example.temperature")
+        .unwrap();
+    assert_eq!(plugin["installed"]["version"], "0.2.1");
+    assert_eq!(
+        plugin["installed"]["tag"],
+        "plugin-example.temperature-v0.2.1"
+    );
+    let app = targets
+        .iter()
+        .find(|target| target["id"] == "application")
+        .unwrap();
+    assert!(app["installed"].is_null());
+    assert_eq!(status["version"], env!("CARGO_PKG_VERSION"));
     assert_eq!(fs::read(data.join("bindings.json")).unwrap(), grants);
     assert_eq!(cache()["connections"], before["connections"]);
     assert_eq!(

@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import json
+import re
 import shutil
 import subprocess
 import tempfile
@@ -58,6 +59,20 @@ def package(args, target, files, name):
     return destination
 
 
+def package_version(release, version, application, plugins):
+    # A standalone plugin tag fixes the target and the version in the signed
+    # manifest, including when an operator invokes this lower-level tool.
+    tagged = re.fullmatch(r'plugin-([A-Za-z0-9._-]+)-v([0-9]+\.[0-9]+\.[0-9]+(?:[-+][A-Za-z0-9.+-]+)?)', release)
+    if not tagged:
+        return version or '0.1.0'
+    connector, expected = tagged.groups()
+    if application or len(plugins) != 1 or plugins[0].partition('=')[0] != connector:
+        raise ValueError('A plugin version tag requires exactly its own plugin payload')
+    if version is not None and version != expected:
+        raise ValueError('The manifest version must match the plugin version tag')
+    return expected
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--agent', type=Path, required=True, help='Native signing tool executable')
@@ -65,7 +80,7 @@ def main():
     parser.add_argument('--key-id', required=True)
     parser.add_argument('--repository', default='Odd-Orbit-Software/Paperphase')
     parser.add_argument('--release', required=True)
-    parser.add_argument('--version', default='0.1.0')
+    parser.add_argument('--version', help='Manifest version; standalone plugin tags supply their own version')
     parser.add_argument('--build', required=True, help='Source commit/build identity')
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--application', type=Path)
@@ -77,6 +92,10 @@ def main():
         parser.error('Choose at least one application or plugin payload.')
     if args.application and not args.platform:
         parser.error('--application requires --platform')
+    try:
+        args.version = package_version(args.release, args.version, args.application, args.plugin)
+    except ValueError as error:
+        parser.error(str(error))
     args.agent = args.agent.resolve()
     args.private_key = args.private_key.resolve()
     args.output.mkdir(parents=True, exist_ok=True)

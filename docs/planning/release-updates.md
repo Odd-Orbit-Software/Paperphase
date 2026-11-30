@@ -95,3 +95,19 @@ experimental releases, direct URLs and package upload in Advanced. Stack
 controls on narrow screens; desktop remains the editing priority.
 
 FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance.
+
+## Independent plugin versions
+
+The owner selected independent plugin versioning as the next work after
+`v0.1.0-foundation.3`. Each connector needs its own version and tag. Publishing
+one connector should offer an update only for installations with that connector.
+Core release tags should continue to supply a complete bootstrap for a new Pi.
+Existing signed foundation packages, publisher trust and explicit selection of
+older releases must keep working. Test a mixed installation with the app and
+plugins on different releases before publishing a real plugin update.
+
+Implemented with crate-owned versions, connector-specific signed releases and
+paged discovery. Local release fixtures exercised a 0.2.1 weather package and
+a 0.1.0 app bootstrap. A managed-process test checks a 0.2.1 plugin install and
+the host's independent version. No production plugin has been bumped for this
+change.

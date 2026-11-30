@@ -130,14 +130,40 @@ git tag -a v0.1.0-foundation.3 -m "Connect Google Calendar with the shared Paper
 git push origin refs/tags/v0.1.0-foundation.3
 ```
 
-Follow **Actions → Pi release**. GitHub checks the tagged commit and builds the
-ARM64 app, supervisor and all nine plugins. After both jobs pass, the publisher
-uploads and verifies a draft, then opens it as an experimental pre-release.
-Owners can find it under **Device → Updates** with experimental releases enabled.
-A retry of a failed publish job can resume a draft. Use a new tag for new code.
+Follow **Actions → Pi release**. After the checks and native ARM64 build pass,
+the publisher verifies all draft asset digests and opens an experimental
+pre-release. App tags publish the app update and a complete bootstrap archive
+for new installations. The bootstrap's `BUILD.json` lists all bundled plugin
+versions. Each independently released plugin appears under its own tag.
+
+### Release one plugin
+
+1. Change the plugin's `[package].version` in its own `Cargo.toml`. Keep the
+   application and other plugins at their existing versions. From the workspace
+   root run `cargo check -p <plugin-crate>` to refresh `Cargo.lock`, validate
+   the change and merge the reviewed commit to `main`.
+2. Tag that commit with `plugin-<connector-id>-v<version>`. For a weather update
+   whose crate version is **0.1.1**, the maintainer would run:
+
+   ```sh
+   git tag -a plugin-weather.open-meteo-v0.1.1 -m "Describe the weather change here."
+   git push origin refs/tags/plugin-weather.open-meteo-v0.1.1
+   ```
+
+3. The workflow checks that the tag matches the plugin's declared version and
+   publishes one signed plugin package, its public manifest, `BUILD.json` and
+   `SHA256SUMS`. Owners select the individual plugin under **Device → Updates**.
+   During the foundation stage both app and plugin releases require experimental
+   opt-in. A release URL or a local signed package also works on older installations.
+
+A failed publish job can resume its draft. Use a new version tag for changed
+plugin contents. Foundation.1 through foundation.3 remain valid sources for the
+original bundled update packages.
+
+### Signing environment
 
 The GitHub environment `pi-release` allows selected **tags** matching
-`v0.1.0-foundation.*`. Give release tag creation rights to trusted maintainers.
+`v0.1.0-foundation.*` and `plugin-*-v*`. Give release tag creation rights to trusted maintainers.
 Its environment secret `PAPERPHASE_PUBLISHER_KEY_B64` contains the base64-encoded
 PKCS#8 key for `paperphase-release-1`. To provision the environment secret from
 a trusted machine with an authenticated GitHub CLI, stream the existing key

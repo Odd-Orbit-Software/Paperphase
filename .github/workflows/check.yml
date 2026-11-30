@@ -3,7 +3,7 @@ name: Check
 on:
   push:
     branches: ['**']
-    tags-ignore: ['v0.1.0-foundation.*']
+    tags-ignore: ['v0.1.0-foundation.*', 'plugin-*-v*']
   workflow_call:
   pull_request:
 

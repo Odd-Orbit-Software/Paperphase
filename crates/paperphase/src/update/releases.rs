@@ -6,6 +6,7 @@ use super::{
 use anyhow::{Context, Result, bail, ensure};
 use serde::{Deserialize, Serialize};
 use std::{
+    collections::BTreeMap,
     fs::File,
     io::{Read, Write},
     path::Path,
@@ -111,7 +112,8 @@ fn api_url(repo: &str, tag: Option<&str>) -> Result<Url> {
         validate_tag(tag)?;
         url.path_segments_mut().unwrap().extend(["tags", tag]);
     } else {
-        url.set_query(Some("per_page=20"));
+        url.query_pairs_mut()
+            .append_pair("per_page", &PAGE_SIZE.to_string());
     }
     Ok(url)
 }
@@ -148,7 +150,7 @@ fn bounded_json<T: serde::de::DeserializeOwned>(
     Ok(serde_json::from_slice(&bytes)?)
 }
 fn select(
-    raw: GithubRelease,
+    raw: &GithubRelease,
     target: &InstalledTarget,
     experimental: bool,
 ) -> Result<Option<Release>> {
@@ -157,7 +159,7 @@ fn select(
     }
     validate_tag(&raw.tag_name)?;
     let name = asset_name(&target.target);
-    let Some(asset) = raw.assets.into_iter().find(|a| a.name == name) else {
+    let Some(asset) = raw.assets.iter().find(|a| a.name == name) else {
         return Ok(None);
     };
     ensure!(
@@ -176,7 +178,7 @@ fn select(
             "invalid GitHub asset digest"
         );
     }
-    let mut notes = raw.body.unwrap_or_default();
+    let mut notes = raw.body.clone().unwrap_or_default();
     if notes.len() > 16384 {
         let mut end = 16384;
         while !notes.is_char_boundary(end) {
@@ -188,16 +190,17 @@ fn select(
         url: public_url(&target.repository, &raw.tag_name)?.into(),
         name: raw
             .name
+            .clone()
             .filter(|s| !s.is_empty())
             .unwrap_or_else(|| raw.tag_name.clone()),
-        tag: raw.tag_name,
+        tag: raw.tag_name.clone(),
         notes,
         prerelease: raw.prerelease,
-        published_at: raw.published_at,
+        published_at: raw.published_at.clone(),
         asset: Asset {
             name,
             bytes: asset.size,
-            digest: asset.digest,
+            digest: asset.digest.clone(),
         },
     }))
 }
@@ -208,26 +211,36 @@ pub fn check(
 ) -> Result<Vec<Release>> {
     let client = paperphase_runtime::shared_http_client(Duration::from_secs(20))
         .map_err(|e| anyhow::anyhow!("{e:#}"))?;
-    let response = client
-        .get(api_url(&target.repository, tag)?)
+    if let Some(tag) = tag {
+        let response = request_release(&client, api_url(&target.repository, Some(tag))?)?;
+        let raw: GithubRelease = bounded_json(response)?;
+        return Ok(select(&raw, target, experimental)?.into_iter().collect());
+    }
+    let mut discovery = Discovery::default();
+    discover(
+        &[("selected", target)],
+        experimental,
+        &mut discovery,
+        |page| release_page(&client, &target.repository, page),
+    );
+    if let Some(error) = discovery.errors.remove("selected") {
+        bail!(error);
+    }
+    Ok(discovery.targets.remove("selected").unwrap_or_default())
+}
+
+fn request_release(
+    client: &reqwest::blocking::Client,
+    url: Url,
+) -> Result<reqwest::blocking::Response> {
+    client
+        .get(url)
         .header("accept", "application/vnd.github+json")
         .header("x-github-api-version", "2022-11-28")
         .send()
-        .context("Could not reach GitHub. Check the connection and try again.")?;
-    let raw = if tag.is_some() {
-        vec![bounded_json::<GithubRelease>(response)?]
-    } else {
-        bounded_json::<Vec<GithubRelease>>(response)?
-    };
-    ensure!(raw.len() <= 20, "too many release records");
-    let mut releases = Vec::new();
-    for item in raw {
-        if let Some(item) = select(item, target, experimental)? {
-            releases.push(item);
-        }
-    }
-    Ok(releases)
+        .context("Could not reach GitHub. Check the connection and try again.")
 }
+
 fn download_origin(url: &Url) -> bool {
     url.scheme() == "https"
         && matches!(
@@ -340,56 +353,88 @@ pub fn download(
 
 #[derive(Serialize, Default)]
 pub struct Discovery {
-    pub targets: std::collections::BTreeMap<String, Vec<Release>>,
-    pub errors: std::collections::BTreeMap<String, String>,
+    pub targets: BTreeMap<String, Vec<Release>>,
+    pub errors: BTreeMap<String, String>,
 }
-/// One release-list request per repository, even when all bundled plugins share it.
+const PAGE_SIZE: usize = 20;
+const MAX_PAGES: usize = 10;
+
+fn release_page(
+    client: &reqwest::blocking::Client,
+    repository: &str,
+    page: usize,
+) -> Result<Vec<GithubRelease>> {
+    let mut url = api_url(repository, None)?;
+    url.query_pairs_mut().append_pair("page", &page.to_string());
+    let releases: Vec<GithubRelease> = bounded_json(request_release(client, url)?)?;
+    ensure!(releases.len() <= PAGE_SIZE, "too many release records");
+    Ok(releases)
+}
+
+// Keep the first matching page per target. A busy plugin can fill an entire
+// page while a less frequently updated plugin or the host is further back.
+fn discover(
+    targets: &[(&str, &InstalledTarget)],
+    experimental: bool,
+    discovery: &mut Discovery,
+    mut fetch: impl FnMut(usize) -> Result<Vec<GithubRelease>>,
+) {
+    let mut pending = targets.to_vec();
+    for page in 1..=MAX_PAGES {
+        let records = match fetch(page) {
+            Ok(records) => records,
+            Err(error) => {
+                for (id, _) in pending {
+                    discovery.errors.insert(id.into(), error.to_string());
+                }
+                return;
+            }
+        };
+        pending.retain(|&(id, target)| {
+            let releases = records
+                .iter()
+                .filter_map(|raw| select(raw, target, experimental).transpose())
+                .collect::<Result<Vec<_>>>();
+            match releases {
+                Ok(releases) if releases.is_empty() && records.len() == PAGE_SIZE => true,
+                Ok(releases) => {
+                    discovery.targets.insert(id.into(), releases);
+                    false
+                }
+                Err(error) => {
+                    discovery.errors.insert(id.into(), error.to_string());
+                    false
+                }
+            }
+        });
+        if pending.is_empty() {
+            return;
+        }
+    }
+    for (id, _) in pending {
+        discovery.errors.insert(id.into(),
+            "No matching package in the most recent 200 releases. Use a specific release URL to check older releases.".into());
+    }
+}
+
 pub fn check_many(
-    targets: &std::collections::BTreeMap<String, InstalledTarget>,
+    targets: &BTreeMap<String, InstalledTarget>,
     experimental: bool,
 ) -> Result<Discovery> {
     let client = paperphase_runtime::shared_http_client(Duration::from_secs(20))
         .map_err(|e| anyhow::anyhow!("{e:#}"))?;
-    let mut repositories: std::collections::BTreeMap<String, Result<Vec<GithubRelease>, String>> =
-        Default::default();
-    let mut discovery = Discovery::default();
+    let mut repositories: BTreeMap<&str, Vec<(&str, &InstalledTarget)>> = BTreeMap::new();
     for (id, target) in targets {
-        if !repositories.contains_key(&target.repository) {
-            let result = (|| -> Result<Vec<GithubRelease>> {
-                let response = client
-                    .get(api_url(&target.repository, None)?)
-                    .header("accept", "application/vnd.github+json")
-                    .header("x-github-api-version", "2022-11-28")
-                    .send()
-                    .context(
-                        "Could not reach GitHub. Try again when the connection is available.",
-                    )?;
-                let values: Vec<GithubRelease> = bounded_json(response)?;
-                ensure!(values.len() <= 20, "too many release records");
-                Ok(values)
-            })();
-            repositories.insert(target.repository.clone(), result.map_err(|e| e.to_string()));
-        }
-        match &repositories[&target.repository] {
-            Err(error) => {
-                discovery.errors.insert(id.clone(), error.clone());
-            }
-            Ok(raw) => {
-                let result = raw
-                    .iter()
-                    .cloned()
-                    .filter_map(|raw| select(raw, target, experimental).transpose())
-                    .collect::<Result<Vec<_>>>();
-                match result {
-                    Ok(releases) => {
-                        discovery.targets.insert(id.clone(), releases);
-                    }
-                    Err(error) => {
-                        discovery.errors.insert(id.clone(), error.to_string());
-                    }
-                }
-            }
-        }
+        repositories
+            .entry(&target.repository)
+            .or_default()
+            .push((id, target));
+    }
+    let mut discovery = Discovery::default();
+    for (repository, targets) in repositories {
+        discover(&targets, experimental, &mut discovery, |page| {
+            release_page(&client, repository, page)
+        });
     }
     Ok(discovery)
 }
@@ -443,6 +488,53 @@ mod tests {
         ));
     }
     #[test]
+    fn separate_plugin_releases_do_not_hide_an_older_host_or_offer_an_unrelated_plugin() {
+        let plugin = target();
+        let mut host = plugin.clone();
+        host.target = Target::Application {
+            platform: "aarch64-unknown-linux-gnu".into(),
+        };
+        let mut other = plugin.clone();
+        other.target = Target::Plugin {
+            connector_id: "other.plugin".into(),
+            abi: package::PLUGIN_ABI.into(),
+        };
+        let release = |tag: &str, target: &InstalledTarget| GithubRelease {
+            tag_name: tag.into(),
+            name: None,
+            body: None,
+            draft: false,
+            prerelease: false,
+            published_at: None,
+            assets: vec![GithubAsset {
+                name: asset_name(&target.target),
+                size: 42,
+                digest: None,
+            }],
+        };
+        let mut discovery = Discovery::default();
+        discover(
+            &[("app", &host), ("plugin", &plugin), ("other", &other)],
+            false,
+            &mut discovery,
+            |page| match page {
+                1 => Ok((0..PAGE_SIZE)
+                    .rev()
+                    .map(|patch| release(&format!("plugin-sample.plugin-v0.1.{patch}"), &plugin))
+                    .collect()),
+                2 => Ok(vec![release("v0.1.0-foundation.3", &host)]),
+                _ => panic!("requested a page after the end"),
+            },
+        );
+        assert_eq!(discovery.targets["app"][0].tag, "v0.1.0-foundation.3");
+        assert_eq!(
+            discovery.targets["plugin"][0].tag,
+            "plugin-sample.plugin-v0.1.19"
+        );
+        assert!(discovery.targets["other"].is_empty());
+        assert!(discovery.errors.is_empty());
+    }
+    #[test]
     fn experimental_releases_are_opt_in_and_notes_truncate_at_a_unicode_boundary() {
         let target = target();
         let raw = GithubRelease {
@@ -458,8 +550,8 @@ mod tests {
                 digest: Some(format!("sha256:{}", "a".repeat(64))),
             }],
         };
-        assert!(select(raw.clone(), &target, false).unwrap().is_none());
-        let release = select(raw, &target, true).unwrap().unwrap();
+        assert!(select(&raw, &target, false).unwrap().is_none());
+        let release = select(&raw, &target, true).unwrap().unwrap();
         assert_eq!(release.notes.len(), 16383);
         assert!(release.prerelease);
     }

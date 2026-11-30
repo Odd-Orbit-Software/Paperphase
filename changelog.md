@@ -56,6 +56,26 @@ Shared VPS deployment, Google branding/verification, real shared consent and
 renewal, native Pi performance and optical panel validation remain pending.
 Existing live private-client acceptance is not evidence for the new shared flow.
 
+### Version plugins independently
+
+Published foundation.3 from `e2bcb99` using the tag workflow. The GitHub check,
+native ARM64 build and publish jobs passed. All 24 public asset digests, ten
+Ed25519 signatures, payloads, sidecars and the bootstrap inventory verified
+after download. The shared VPS readiness check passed. Real shared consent,
+token renewal and an owner-confirmed Pi install remain separate.
+
+Each plugin now declares its own Cargo version, initially 0.1.0. A matching
+connector/version tag signs one plugin package. New application tags ship an app
+update and a complete versioned bootstrap. Existing foundation packages and
+installed state remain compatible. Discovery shares pages per repository and
+continues past unrelated releases to find less frequently updated targets.
+
+Validated independent packaging with a test publisher: weather 0.2.1 alone,
+three mismatched tags rejected and a 0.1.0 bootstrap with nine plugin versions.
+Workflow lint passed. The full foundation harness passed, including independent
+discovery and a managed 0.2.1 plugin install retaining host version, grants,
+cache and cooldowns. No production plugin version was advanced.
+
 ### Automate signed Pi foundation releases
 
 Annotated foundation tags now trigger the repository checks and a native ARM64

@@ -14,11 +14,24 @@ The other checks tag ancestry on `main`, builds on a native ARM64 runner and
 passes the executables and Wasm modules to the publisher as a run-scoped
 artifact. The `pi-release` environment grants the publisher its signing secret.
 
-The release contains 10 signed packages and 10 public manifest sidecars. A
-bootstrap archive carries the executables, plugins, licences and installation
-files for a new Pi. Public build metadata, publisher keys and a checksum index
-complete the 24 assets. The publisher compares each draft asset's GitHub digest
-with its local SHA-256 before making the pre-release visible to update discovery.
+Foundation.3 published 24 assets using the initial bundled release format.
+Each plugin now owns its Cargo package version. A tag such as
+`plugin-weather.open-meteo-v0.1.1` selects the matching connector, checks its
+crate version and puts both that version and tag in the signed manifest. A plugin
+release has one installable asset. New application releases list only the host
+update package alongside the fresh-install bootstrap, which carries all modules
+and a connector-to-version map in `BUILD.json`. The signing identity, plugin
+ABI, state schema and installed slot format are shared with older releases.
+
+Release discovery groups installed targets by configured repository. It reads
+20 releases at a time until it finds a page of eligible packages for each target
+or reaches the end of the list. A busy plugin therefore cannot hide the app
+or another plugin after a single page. Checks stop after 200 records and direct
+the owner to a release URL for older results. Each installer still verifies the
+signed repository, tag and target identity before activation.
+
+The publisher compares each draft asset's GitHub digest with its local SHA-256
+before making a pre-release visible to update discovery.
 
 ## Ownership and private installation records
 
@@ -98,8 +111,8 @@ Package construction copies only declared payloads/notices and refuses existing
 release-asset destinations.
 
 GitHub discovery uses the configured repository, excludes drafts and defaults
-to normal releases. Experimental releases require explicit opt-in. Checks share
-one list request per repository across bundled plugins. A supplied release page
+to normal releases. Experimental releases require explicit opt-in. Installed targets share each page of
+release metadata fetched for their repository. A supplied release page
 must belong to the configured repository. Downloads build canonical release
 asset URLs, follow only bounded HTTPS redirects among supported GitHub hosts,
 and verify declared length and any GitHub-provided SHA-256 in addition to the

@@ -2,7 +2,7 @@ name: Pi release
 
 on:
   push:
-    tags: ['v0.1.0-foundation.*']
+    tags: ['v0.1.0-foundation.*', 'plugin-*-v*']
 
 permissions:
   contents: read
@@ -25,18 +25,22 @@ jobs:
           persist-credentials: false
       - name: Check tag and main ancestry
         run: |
-          [[ "$GITHUB_REF_NAME" =~ ^v0\.1\.0-foundation\.[1-9][0-9]*$ ]]
+          python3 scripts/assemble-pi-release.py --list-guest-packages --tag "$GITHUB_REF_NAME" > "$RUNNER_TEMP/guests"
           git merge-base --is-ancestor HEAD origin/main
       - name: Build ARM64 application, supervisor and Wasm plugins
         run: |
           rustup toolchain install 1.96.0 --profile minimal --target wasm32-unknown-unknown
-          cargo +1.96.0 build --locked --release -p paperphase --bins
+          bins=(--bin paperphase-update-agent)
+          if [[ "$GITHUB_REF_NAME" != plugin-* ]]; then
+            bins+=(--bin paperphase)
+          fi
+          cargo +1.96.0 build --locked --release -p paperphase "${bins[@]}"
           packages=()
-          for crate in $(python3 scripts/assemble-pi-release.py --list-guest-packages); do
+          while read -r crate; do
             packages+=(-p "$crate")
-          done
+          done < "$RUNNER_TEMP/guests"
           cargo +1.96.0 build --locked --release --target wasm32-unknown-unknown "${packages[@]}"
-          target/release/paperphase --help > /dev/null
+          if [[ "$GITHUB_REF_NAME" != plugin-* ]]; then target/release/paperphase --help > /dev/null; fi
           target/release/paperphase-update-agent --help > /dev/null
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
@@ -64,11 +68,12 @@ jobs:
         with:
           name: pi-binaries
           path: target
-      - name: Sign the packages and assemble the bootstrap archive
+      - name: Sign the tagged release assets
         env:
           PUBLISHER_KEY: ${{ secrets.PAPERPHASE_PUBLISHER_KEY_B64 }}
         run: |
-          chmod 755 target/release/paperphase target/release/paperphase-update-agent
+          chmod 755 target/release/paperphase-update-agent
+          if [[ "$GITHUB_REF_NAME" != plugin-* ]]; then chmod 755 target/release/paperphase; fi
           umask 077
           key=$(mktemp "$RUNNER_TEMP/publisher.XXXXXX")
           trap 'rm -f "$key"' EXIT
