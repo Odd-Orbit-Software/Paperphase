@@ -432,6 +432,7 @@ pub fn run(
                 workspace.display_frame_available = false;
                 workspace.completed_frame = Frame::blank(&workspace.saved.layout.display)?;
                 workspace.completed_layout = Layout {
+                    pages: vec![],
                     schema_version: 1,
                     display: workspace.saved.layout.display.clone(),
                     components: vec![],
@@ -753,7 +754,7 @@ async fn state(State(app): State<Shared>) -> Json<serde_json::Value> {
         "revision": ws.saved.revision, "layout": ws.saved.layout, "refresh_settings": ws.saved.refresh_settings,
         "displayed_revision": ws.displayed_revision,
         "updating":ws.maintenance.is_some()||app.updates.as_ref().is_some_and(|s|s.holding_startup()),
-        "rotation_epoch": ws.rotations.epoch(), "rotations": ws.rotations.status(&ws.saved.layout, tokio::time::Instant::now()),
+        "displayed_page": ws.rotations.shown_page(), "rotation_epoch": ws.rotations.epoch(), "rotations": ws.rotations.status(&ws.saved.layout, tokio::time::Instant::now(), (app.clock)()),
         "phase": ws.phase(), "pending": ws.pending, "next_update_at": ws.next_due,
         "frame_id": format!("{}-{}", app.boot_id, ws.frame_serial), "clock_now": (app.clock)(), "clock_fixed": app.clock_fixed,
         "last_error": ws.last_error,
@@ -812,7 +813,7 @@ async fn render_selected(
     at: u64,
     selected: std::collections::BTreeMap<String, String>,
 ) -> ApiResult<Preview> {
-    let layout = layout.resolve_rotations(&selected).map_err(invalid)?;
+    let layout = layout.resolve_at(&selected, at).map_err(invalid)?;
     let (data, data_epoch) = {
         let store = app.connections.lock().await;
         (

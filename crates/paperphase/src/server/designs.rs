@@ -44,6 +44,7 @@ impl Default for Store {
 }
 fn scene(component: Component) -> Layout {
     Layout {
+        pages: vec![],
         schema_version: 1,
         display: DisplaySpec {
             id: "component-design".into(),

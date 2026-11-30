@@ -3,6 +3,8 @@
 mod clock;
 mod dataset;
 mod layout;
+mod pages;
+pub use pages::{DisplayPage, PAGE_SELECTION};
 mod publication;
 mod refresh;
 mod settings;

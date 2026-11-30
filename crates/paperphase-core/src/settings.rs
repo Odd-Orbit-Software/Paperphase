@@ -353,6 +353,7 @@ impl ConnectorCatalog {
                     "template must start at the origin",
                 )?;
                 crate::Layout {
+                    pages: vec![],
                     schema_version: 1,
                     display: crate::DisplaySpec {
                         id: "template".into(),

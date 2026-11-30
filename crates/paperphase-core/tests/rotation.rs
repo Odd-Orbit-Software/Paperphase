@@ -86,3 +86,35 @@ fn area_owns_space_and_all_inactive_text_counts_towards_the_budget() {
             .is_err()
     );
 }
+
+#[test]
+fn scheduled_pages_share_space_keep_pins_and_handle_midnight_and_dst() {
+    let mut scene = scene();
+    let mut second = scene.components[0].clone();
+    second.id = "second".into();
+    scene.components.push(second);
+    let first = scene.components[0].id.clone();
+    scene.pages=serde_json::from_value(serde_json::json!([
+        {"id":"night","name":"Overnight","dwell_secs":300,"components":[first],"window":{"timezone":"Europe/Dublin","start":"22:00","end":"02:00"}},
+        {"id":"day","name":"Daytime","dwell_secs":300,"components":["second"],"window":{"timezone":"Europe/Dublin","start":"07:00","end":"10:00"}}
+    ])).unwrap();
+    let at = |s: &str| chrono::DateTime::parse_from_rfc3339(s).unwrap().timestamp() as u64;
+    let visible = |s: &str| {
+        scene
+            .resolve_at(&BTreeMap::new(), at(s))
+            .unwrap()
+            .components
+            .into_iter()
+            .map(|c| c.id)
+            .collect::<Vec<_>>()
+    };
+    // Both occurrences of 01:30 local on the autumn clock change.
+    for utc in ["2026-10-25T00:30:00Z", "2026-10-25T01:30:00Z"] {
+        assert!(visible(utc).contains(&first));
+    }
+    assert_eq!(visible("2026-10-25T02:00:00Z").len(), 1);
+    assert!(visible("2026-10-25T07:00:00Z").contains(&"second".into()));
+    assert_eq!(visible("2026-10-25T10:00:00Z").len(), 1);
+    scene.pages[1].components.clear(); // the overlapping second component is now pinned
+    assert!(scene.validate().is_err());
+}

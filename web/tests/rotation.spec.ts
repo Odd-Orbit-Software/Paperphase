@@ -128,3 +128,36 @@ test('incompatible saved designs require explicit resizing and remain independen
   expect(state.layout.components[0].rotation.members[3].blocks[0].source.text).toBe('Independent copy');
   expect(state.layout.components[1].rect.x).toBe(176);
 });
+
+test('display pages keep pinned components, preview independently and save local time windows',async({page,request})=>{
+  await openArea(page);
+  await page.locator('#display-pages summary').click();
+  await page.getByRole('button',{name:'Add display page'}).click();
+  const name=page.getByLabel('Page name',{exact:true});
+  await name.fill('Morning');await name.press('Tab');
+  await page.getByRole('tab',{name:'Position',exact:true}).click();
+  const assign=page.getByLabel('Show component on');
+  await assign.selectOption({label:'Morning'});
+  await page.getByRole('button',{name:'Add display page'}).click();
+  await name.fill('Night');await name.press('Tab');
+  await page.getByLabel('When to show').selectOption('window');
+  await page.getByLabel('Page timezone').selectOption('Europe/Dublin');
+  await page.getByLabel('Start time',{exact:true}).fill('21:00');
+  await page.getByLabel('End time',{exact:true}).fill('07:00');
+  await expect(page.locator('#component-list [data-component="news"]')).toHaveCount(0);
+  await expect(page.locator('#component-list [data-component="pinned"]')).toBeVisible();
+  await page.getByRole('button',{name:'Move page earlier'}).click();
+  const before=await(await request.get('/api/state')).json();
+  await page.getByLabel('Preview page').selectOption({label:'Morning'});
+  await expect(page.locator('#component-list [data-component="news"]')).toBeVisible();
+  expect((await(await request.get('/api/state')).json()).revision).toBe(before.revision);
+  await page.getByRole('button',{name:'Save to display',exact:true}).click();
+  await expect(page.getByRole('button',{name:'Edit layout',exact:true})).toBeVisible();
+  const state=await(await request.get('/api/state')).json();
+  expect(state.layout.pages.map((p:{name:string})=>p.name)).toEqual(['Night','Morning']);
+  expect(state.layout.pages[0].window).toEqual({start:'21:00',end:'07:00',timezone:'Europe/Dublin'});
+  expect(state.layout.pages[1].components).toEqual(['news']);
+  await page.reload();await page.getByRole('button',{name:'Edit layout',exact:true}).click();
+  await page.locator('#display-pages summary').click();
+  await expect(page.getByLabel('Page name',{exact:true})).toHaveValue('Night');
+});

@@ -37,6 +37,23 @@ Coverage includes RSS and Atom date ordering, duplicate links, missing sources,
 empty successful feeds, and placing the group template in the editor. Physical
 readability and the owner's actual feeds still need a device check.
 
+### Foundation.6 scheduled display pages
+
+Entire pages can rotate in a saved order, with a dwell duration and an optional
+daily time window for each page. Unassigned components stay pinned. Components
+on different pages can reuse screen space. The editor previews individual pages,
+sets their windows and timezone, and saves through the normal layout draft.
+
+The display controller checks time and eligibility before presenting queued work.
+Page dwell starts on acknowledgement and respects quiet hours, hardware spacing
+and failures. When every window is closed the display shows the pinned items.
+Older layouts keep their single-display behaviour.
+
+Validation includes the full repository checks and Chromium editor suite,
+overlapping rectangles on different pages, repeated local hours, overnight
+windows, pinned-only output and reopening a page without a layout save.
+The owner can verify cadence and readability on the physical panel.
+
 ### Shared Google onboarding
 
 Merged/pushed the tested release branch to `main` at `a3c36bd`, then implemented

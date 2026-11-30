@@ -105,3 +105,25 @@ Its recovery full refresh acknowledged saved revision 5, returning to idle
 without an error; the normal layout is restored. These results
 qualify this cycle on the attached panel; longer-duration ghosting qualification
 and real provider/account longevity remain separate foundation work.
+
+## Whole-display pages and local time windows
+
+A layout may carry an ordered `pages` array. Each page has an ID, a name,
+a dwell duration, a list of component IDs, and an optional daily time window.
+Unassigned components are pinned. A component belongs to at most one page.
+Different pages may use the same rectangle. Each page still reserves the space
+occupied by pinned components. Older layouts open with every component visible.
+
+The scheduler converts the current instant to the window's IANA timezone.
+The window includes its start and excludes its end. A start later than its end spans
+midnight. During a repeated hour, both occurrences use the same local eligibility
+rule. A spring-forward gap has no instants to evaluate.
+
+At the end of the displayed page's dwell, the scheduler walks forward through
+the ordered list to the next eligible page. If a window closes earlier, the page
+loses eligibility immediately. With no eligible pages it renders pinned content
+alone. A display acknowledgement starts the next page's dwell. An unchanged
+frame also counts as an acknowledgement. Provider polling, display cooldowns,
+quiet hours and retries use their existing paths. A widget's own rotation begins
+again when its page returns. The browser can preview any page including one
+currently outside its window.

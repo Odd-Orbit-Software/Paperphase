@@ -8,5 +8,6 @@ export function sourceBinding(source: Source): Binding | undefined { return sour
 export type Block = { id: string; source: Source; font_size: number; font_weight?: 'regular' | 'bold'; align: string; overflow: string; rect?: Rect };
 export type Rotation = { interval_secs: number; paused: boolean; paused_member?: string; members: Component[] };
 export type Component = { id: string; label?: string; rect: Rect; padding: number; gap: number; border: boolean; content_layout?: 'flow' | 'positioned'; refresh_hint?: 'automatic' | 'partial' | 'full'; blocks: Block[]; rotation?: Rotation };
-export type Layout = { schema_version: number; display: { id: string; width: number; height: number }; components: Component[] };
+export type DisplayPage = { id: string; name: string; dwell_secs: number; components: string[]; window?: {timezone: string; start: string; end: string} };
+export type Layout = { pages?: DisplayPage[]; schema_version: number; display: { id: string; width: number; height: number }; components: Component[] };
 export type BlockPlacement = { id: string; rect: Rect | null; overflow?: boolean };

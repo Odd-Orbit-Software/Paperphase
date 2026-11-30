@@ -184,12 +184,7 @@ impl RefreshSettings {
     pub fn validate(&self) -> Result<()> {
         self.policy.validate()?;
         if let Some(quiet) = &self.quiet_hours {
-            zone(&quiet.timezone)?;
-            require(
-                wall_minute(&quiet.start)? != wall_minute(&quiet.end)?,
-                "quiet_hours",
-                "start and end must differ; disable quiet hours to allow all-day updates",
-            )?;
+            quiet.validate()?;
         }
         Ok(())
     }
@@ -197,11 +192,26 @@ impl RefreshSettings {
         let Some(quiet) = &self.quiet_hours else {
             return Ok(false);
         };
+        self.policy.validate()?;
+        quiet.contains(now)
+    }
+}
+
+impl QuietHours {
+    pub fn validate(&self) -> Result<()> {
+        zone(&self.timezone)?;
+        require(
+            wall_minute(&self.start)? != wall_minute(&self.end)?,
+            "time window",
+            "start and end must differ",
+        )
+    }
+    pub fn contains(&self, now: u64) -> Result<bool> {
         self.validate()?;
-        let local = instant(now)?.with_timezone(&zone(&quiet.timezone)?);
+        let local = instant(now)?.with_timezone(&zone(&self.timezone)?);
         let minute = local.hour() * 60 + local.minute();
-        let start = wall_minute(&quiet.start)?;
-        let end = wall_minute(&quiet.end)?;
+        let start = wall_minute(&self.start)?;
+        let end = wall_minute(&self.end)?;
         Ok(if start < end {
             minute >= start && minute < end
         } else {

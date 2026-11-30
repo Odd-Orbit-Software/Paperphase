@@ -18,7 +18,7 @@ impl Workspace {
     ) -> anyhow::Result<Self> {
         let quiet = saved.refresh_settings.is_quiet(at)?;
         let mut rotations = super::rotation::Runtime::default();
-        let selected = rotations.selection(&saved.layout, Instant::now());
+        let selected = rotations.selection(&saved.layout, Instant::now(), at);
         let effective = saved.layout.resolve_rotations(&selected)?;
         rotations.acknowledge(&saved.layout, &selected, Instant::now());
         let next_due = next_due(&effective, snapshots, at)?;
@@ -209,7 +209,7 @@ pub(super) async fn prepare(
         .lock()
         .await
         .rotations
-        .selection(layout, Instant::now());
+        .selection(layout, Instant::now(), at);
     let preview = super::render_selected(app, layout.clone(), at, selection.clone()).await?;
     Ok(PreparedFrame {
         png: STANDARD.decode(preview.png_base64).map_err(internal)?,
@@ -235,7 +235,10 @@ pub(super) fn queue(app: &Shared, ws: &mut Workspace, mut frame: PreparedFrame) 
         || (frame.maintenance.is_none()
             && (ws.maintenance.is_some()
                 || frame.data_epoch != app.data_epoch.load(std::sync::atomic::Ordering::SeqCst)
-                || frame.selection != ws.rotations.selection(&ws.saved.layout, Instant::now())))
+                || frame.selection
+                    != ws
+                        .rotations
+                        .selection(&ws.saved.layout, Instant::now(), (app.clock)())))
     {
         ws.refresh_wake.notify_one();
         return;
@@ -294,7 +297,10 @@ fn current(app: &Shared, ws: &Workspace, frame: &PreparedFrame, now: u64) -> boo
         && frame.data_epoch == app.data_epoch.load(std::sync::atomic::Ordering::SeqCst)
         && now >= frame.at
         && frame.next_due.is_none_or(|due| now < due)
-        && frame.selection == ws.rotations.selection(&ws.saved.layout, Instant::now())
+        && frame.selection
+            == ws
+                .rotations
+                .selection(&ws.saved.layout, Instant::now(), (app.clock)())
 }
 
 async fn drive(app: Shared) {
@@ -470,7 +476,7 @@ pub(super) async fn tick(app: Shared, force: bool) -> ApiResult<()> {
         ws.last_tick = now;
         ws.quiet = ws.saved.refresh_settings.is_quiet(now).map_err(invalid)?;
         let due = ws.next_due.is_some_and(|due| now >= due);
-        let rotation_due = ws.rotations.due(&ws.saved.layout, Instant::now());
+        let rotation_due = ws.rotations.due(&ws.saved.layout, Instant::now(), now);
         let maintenance = ws
             .controller
             .maintenance_reason(&ws.saved.refresh_settings.policy, Instant::now())
@@ -1008,7 +1014,7 @@ pub(super) mod tests {
     }
     fn shown(ws: &Workspace) -> String {
         let status =
-            serde_json::to_value(ws.rotations.status(&ws.saved.layout, Instant::now())).unwrap();
+            serde_json::to_value(ws.rotations.status(&ws.saved.layout, Instant::now(), 0)).unwrap();
         status[0]["shown_member"].as_str().unwrap().to_owned()
     }
     #[tokio::test]
@@ -1022,12 +1028,41 @@ pub(super) mod tests {
         assert_eq!(shown(&ws), "world");
         assert_eq!(ws.saved.revision, 0);
         assert_eq!(ws.frame_serial, 1);
-        assert!(!ws.rotations.due(&ws.saved.layout, Instant::now()));
+        assert!(!ws.rotations.due(&ws.saved.layout, Instant::now(), 0));
         assert_eq!(ws.completed_layout.components[1].id, "pinned");
         drop(ws);
         tick(Arc::clone(&app), false).await.unwrap();
         assert_eq!(app.workspace.lock().await.frame_serial, 1);
     }
+    #[tokio::test]
+    async fn closing_a_page_window_refreshes_only_pins_and_reopens_without_a_save() {
+        let mut layout = rotating_scene();
+        layout.pages = serde_json::from_value(serde_json::json!([{
+            "id":"briefing", "name":"Briefing", "dwell_secs":300, "components":["news"],
+            "window":{"timezone":"UTC","start":"23:00","end":"01:00"}
+        }]))
+        .unwrap();
+        let (app, clock, _dir) = app(layout, RefreshSettings::default(), empty(), 3599);
+        let before = app.workspace.lock().await.png.clone();
+        clock.store(3600, Ordering::SeqCst);
+        tick(Arc::clone(&app), false).await.unwrap();
+        settle(&app).await;
+        {
+            let ws = app.workspace.lock().await;
+            assert_eq!(ws.rotations.shown_page(), Some(""));
+            assert_eq!(ws.completed_layout.components.len(), 1);
+            assert_eq!(ws.completed_layout.components[0].id, "pinned");
+            assert_ne!(ws.png, before);
+        }
+        clock.store(23 * 3600, Ordering::SeqCst);
+        tick(Arc::clone(&app), false).await.unwrap();
+        settle(&app).await;
+        let ws = app.workspace.lock().await;
+        assert_eq!(ws.rotations.shown_page(), Some("briefing"));
+        assert_eq!(ws.png, before);
+        assert_eq!(ws.saved.revision, 0);
+    }
+
     #[tokio::test]
     async fn identical_rotating_items_acknowledge_without_an_output_operation() {
         let mut layout = rotating_scene();
@@ -1042,7 +1077,7 @@ pub(super) mod tests {
         let ws = app.workspace.lock().await;
         assert_eq!(shown(&ws), "world");
         assert_eq!(ws.frame_serial, 0);
-        assert!(!ws.rotations.due(&ws.saved.layout, Instant::now()));
+        assert!(!ws.rotations.due(&ws.saved.layout, Instant::now(), 0));
     }
     #[tokio::test]
     async fn quiet_rotation_keeps_last_acknowledged_item_and_does_not_replay_missed_turns() {
@@ -1058,7 +1093,7 @@ pub(super) mod tests {
         let ws = app.workspace.lock().await;
         assert_eq!(shown(&ws), "world");
         assert_eq!(ws.frame_serial, 1);
-        assert!(!ws.rotations.due(&ws.saved.layout, Instant::now()));
+        assert!(!ws.rotations.due(&ws.saved.layout, Instant::now(), 0));
     }
     #[tokio::test]
     async fn failed_rotation_keeps_its_previous_item_until_recovery_is_acknowledged() {
@@ -1080,7 +1115,7 @@ pub(super) mod tests {
         let ws = app.workspace.lock().await;
         assert_eq!(shown(&ws), "world");
         assert_eq!(ws.frame_serial, 1);
-        assert!(!ws.rotations.due(&ws.saved.layout, Instant::now()));
+        assert!(!ws.rotations.due(&ws.saved.layout, Instant::now(), 0));
     }
     #[tokio::test]
     async fn updating_notice_centers_visible_ink_without_clipping_at_panel_and_compact_sizes() {
@@ -1127,7 +1162,7 @@ pub(super) mod tests {
         assert!(ws.maintenance_ack.is_some());
         assert_eq!(serde_json::to_value(&ws.saved).unwrap(), original);
         assert_eq!(shown(&ws), "local");
-        assert!(ws.rotations.due(&ws.saved.layout, Instant::now()));
+        assert!(ws.rotations.due(&ws.saved.layout, Instant::now(), 0));
         assert_eq!(
             ws.controller.completed.as_ref().unwrap().plan.mode,
             crate::display::Mode::Full

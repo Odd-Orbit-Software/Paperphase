@@ -5,7 +5,7 @@ follows foundation.4 (heavier default text and Update all).
 
 1. Combined RSS headlines are implemented. Combine selected feeds into a short list. Keep the source
    visible beside each headline and reuse the feeds' existing polling schedules.
-2. Ship whole-display pages **with time-of-day scheduling in the same update**.
+2. Whole-display pages and time-of-day scheduling are implemented together.
    Give pages an order and dwell time. Pin components such as a clock across
    pages. At each change, rotate among pages eligible at the current local time.
    An always-eligible page can fill gaps between scheduled views.

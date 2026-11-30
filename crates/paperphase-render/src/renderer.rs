@@ -141,7 +141,7 @@ impl Renderer {
         now: u64,
         selected: &BTreeMap<String, String>,
     ) -> Result<RenderedFrame> {
-        let resolved = layout.resolve_rotations(selected)?;
+        let resolved = layout.resolve_at(selected, now)?;
         let layout = &resolved;
         data.validate()?;
         let mut frame = Frame::blank(&layout.display)?;

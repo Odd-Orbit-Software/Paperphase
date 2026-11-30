@@ -72,6 +72,8 @@ impl Rect {
 pub struct Layout {
     pub schema_version: u32,
     pub display: DisplaySpec,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pages: Vec<crate::DisplayPage>,
     pub components: Vec<Component>,
 }
 
@@ -299,6 +301,7 @@ impl Layout {
             "layout.components",
             "component limit exceeded",
         )?;
+        crate::pages::validate(&self.pages, &self.components)?;
         let mut ids = BTreeSet::new();
         let mut text_bytes = 0;
         let mut presentations = 0;
@@ -341,7 +344,8 @@ impl Layout {
             )?;
             for other in &self.components[..i] {
                 require(
-                    !rect.intersects(other.rect),
+                    !rect.intersects(other.rect)
+                        || matches!((self.page_for(&component.id), self.page_for(&other.id)), (Some(a), Some(b)) if a != b),
                     format!("{path}.rect"),
                     "component overlaps another component",
                 )?;
@@ -391,6 +395,7 @@ impl Layout {
                             width: rect.width,
                             height: rect.height,
                         },
+                        pages: vec![],
                         components: vec![member.clone()],
                     };
                     scene.validate().map_err(|error| crate::ValidationError {
@@ -540,10 +545,40 @@ impl Layout {
         )
     }
 
+    pub fn page_for(&self, component: &str) -> Option<&str> {
+        self.pages
+            .iter()
+            .find(|p| p.components.iter().any(|c| c == component))
+            .map(|p| p.id.as_str())
+    }
+
+    pub fn resolve_at(&self, selected: &BTreeMap<String, String>, at: u64) -> Result<Self> {
+        if self.pages.is_empty() || selected.contains_key(crate::PAGE_SELECTION) {
+            return self.resolve_rotations(selected);
+        }
+        let mut choice = selected.clone();
+        let first = self
+            .pages
+            .iter()
+            .find(|p| p.eligible(at))
+            .map_or("", |p| p.id.as_str());
+        choice.insert(crate::PAGE_SELECTION.into(), first.into());
+        self.resolve_rotations(&choice)
+    }
+
     /// Resolve exactly one presentation per area; previews default to its first item.
     pub fn resolve_rotations(&self, selected: &BTreeMap<String, String>) -> Result<Self> {
         self.validate()?;
         for (area, item) in selected {
+            if area == crate::PAGE_SELECTION {
+                require(
+                    !self.pages.is_empty()
+                        && (item.is_empty() || self.pages.iter().any(|p| &p.id == item)),
+                    "pages",
+                    "unknown display page",
+                )?;
+                continue;
+            }
             require(
                 self.components
                     .iter()
@@ -557,6 +592,16 @@ impl Layout {
             )?;
         }
         let mut resolved = self.clone();
+        if !self.pages.is_empty() {
+            let page = selected
+                .get(crate::PAGE_SELECTION)
+                .map(String::as_str)
+                .unwrap_or(&self.pages[0].id);
+            resolved
+                .components
+                .retain(|c| self.page_for(&c.id).is_none_or(|id| id == page));
+            resolved.pages.clear();
+        }
         for component in &mut resolved.components {
             let Some(rotation) = &component.rotation else {
                 continue;

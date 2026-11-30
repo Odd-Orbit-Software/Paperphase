@@ -1,5 +1,5 @@
 import { UpdatePanel } from './updates';
-import type { Rect, Binding, ClockSpec, Block, Component, Layout, BlockPlacement, IconPack } from './model';
+import type { Rect, Binding, ClockSpec, Block, Component, Layout, DisplayPage, BlockPlacement, IconPack } from './model';
 import { sourceBinding } from './model';
 import { fitsArea, validRotation, localItem, rotatingArea } from './rotation';
 import { bindDesign, compactDesign, designFits, designGeometryValid, friendlyField, builtinDesigns, type SavedDesign, type DesignLibrary } from './designs';
@@ -9,7 +9,7 @@ type Operation = { mode: 'partial' | 'full'; reason: string; region: Rect; revis
 type RefreshStatus = { profile: { id: string; partial?: boolean; scheduled_full?: boolean; max_partials: number; max_full_age_secs: number; max_partial_area_percent: number; min_interval_ms: number }; active: Operation | null; last_completed: Operation | null; partial_count: number; baseline_known: boolean; failures: number; wait_ms: number };
 type RefreshSettings = { policy: Policy; quiet_hours: { timezone: string; start: string; end: string } | null };
 type RotationStatus = { component_id:string; shown_member:string|null; candidate_member:string; paused:boolean; count:number; next_in_ms:number|null };
-type Workspace = { updating?:boolean; rotation_epoch?:number; rotations?:RotationStatus[]; mode?:'simulated'|'physical'; display_frame_available?:boolean; display_warning?:string|null; clock_fixed: boolean; refresh: RefreshStatus; last_error: string | null; revision: number; displayed_revision: number; data_revision: number; frame_id: string; clock_now: number; pending: boolean; phase: string; layout: Layout; refresh_settings: RefreshSettings; addresses: string[]; connector_execution: boolean; fixture_data: boolean };
+type Workspace = { displayed_page?: string|null; updating?:boolean; rotation_epoch?:number; rotations?:RotationStatus[]; mode?:'simulated'|'physical'; display_frame_available?:boolean; display_warning?:string|null; clock_fixed: boolean; refresh: RefreshStatus; last_error: string | null; revision: number; displayed_revision: number; data_revision: number; frame_id: string; clock_now: number; pending: boolean; phase: string; layout: Layout; refresh_settings: RefreshSettings; addresses: string[]; connector_execution: boolean; fixture_data: boolean };
 type EditState = { layout: Layout; settings: RefreshSettings; design?: {source?:string;automatic:boolean;fixedWidth?:number;startingPoint?:string} };
 type Dataset = { connection_id: string; connection_label?: string; dataset_id: string; fields: { id: string; kind: string; unit?: string }[]; rows: number; stale: boolean };
 type Report = { id: string; state: string; warnings: string[]; blocks: BlockPlacement[] };
@@ -40,6 +40,7 @@ let catalog: Dataset[] = [];
 let iconPacks: IconPack[] = [];
 let editing = false;
 let viewingDraft = false;
+let previewPageId: string | undefined;
 let selected: string | null = null;
 let contentMode = false;
 let selectedElement: string | null = null;
@@ -209,8 +210,21 @@ function name(c: Component): string {
   if (c.blocks.some(b => b.source.kind === 'clock')) return 'Time & date';
   return 'Untitled text';
 }
+function pageFor(layout: Layout, id: string) {
+  return layout.pages?.find(page => page.components.includes(id))?.id;
+}
+function previewPage(layout: Layout) {
+  return layout.pages?.find(page => page.id === previewPageId) ?? layout.pages?.[0];
+}
+function visibleComponents(layout: Layout, pageId: string | undefined) {
+  return layout.components.filter(c => !pageFor(layout,c.id) || pageFor(layout,c.id) === pageId);
+}
+function placementLayout(layout: Layout) {
+  return {...layout, components: visibleComponents(layout,previewPage(layout)?.id)};
+}
 function validRect(rect: Rect, id: string, layout = draft): boolean {
   const target = layout.components.find(c => c.id === id);
+  const owner = target ? pageFor(layout,id) : previewPage(layout)?.id;
   const padding = 2 * (target?.padding ?? 12);
   const status = target?.blocks.some(b => sourceBinding(b.source)) ? 18 : 0;
   return Object.values(rect).every(Number.isInteger)
@@ -218,7 +232,7 @@ function validRect(rect: Rect, id: string, layout = draft): boolean {
     && rect.width > padding && rect.height > padding + status
     && (!target?.rotation || target.rotation.members.every(item => item.rect.width <= rect.width && item.rect.height <= rect.height))
     && rect.x + rect.width <= layout.display.width && rect.y + rect.height <= layout.display.height
-    && !layout.components.some(c => c.id !== id && rect.x < c.rect.x + c.rect.width && rect.x + rect.width > c.rect.x && rect.y < c.rect.y + c.rect.height && rect.y + rect.height > c.rect.y);
+    && !layout.components.some(c => c.id !== id && (!owner || !pageFor(layout,c.id) || pageFor(layout,c.id) === owner) && rect.x < c.rect.x + c.rect.width && rect.x + rect.width > c.rect.x && rect.y < c.rect.y + c.rect.height && rect.y + rect.height > c.rect.y);
 }
 function locallyValid(layout: Layout) {
   if (designSession) return layout.components.length === 1 && designGeometryValid(layout.components[0]!);
@@ -238,6 +252,15 @@ function change(update: (layout: Layout) => void, key = '', rebuild = true) {
   if (!active()) return;
   const before = capture();
   update(draft);
+  for (const page of draft.pages ?? []) {
+    page.components = page.components.filter(id => draft.components.some(c => c.id === id));
+  }
+  const currentPage = previewPage(draft);
+  if (currentPage) {
+    for (const c of draft.components) {
+      if (!before.layout.components.some(old => old.id === c.id) && !pageFor(draft,c.id)) currentPage.components.push(c.id);
+    }
+  }
   if (designSession) { designSession.recordFit=undefined; designSession.needsFit=designSession.automatic; const c=component(); if (c) draft.display = {id:'component-design',width:c.rect.width,height:c.rect.height}; designSession.ready=false; }
   if (!locallyValid(draft)) {
     restore(before);
@@ -258,6 +281,7 @@ function change(update: (layout: Layout) => void, key = '', rebuild = true) {
 }
 function normaliseSelection() {
   if (designSession) { contentMode=true; if (selectedElement && !element()) selectedElement=null; return; }
+  if (selected && pageFor(draft,selected) && pageFor(draft,selected)!==previewPage(draft)?.id) selected=null;
   if (!component() || component()?.content_layout !== 'positioned') { contentMode = false; selectedElement = null; }
   if (selectedElement && !element()) selectedElement = null;
 }
@@ -309,7 +333,7 @@ async function preview() {
       }
     }
     const previewLayout=clone(draft); if(designSession&&!previewLayout.components[0]?.label?.trim())delete previewLayout.components[0]!.label;
-    const result = await api<Preview>('/api/preview', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(previewLayout.components.some(c=>c.rotation) ? {layout:previewLayout,rotation_selection:previewSelection(previewLayout)} : previewLayout), signal: previewAbort.signal });
+    const result = await api<Preview>('/api/preview', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify((previewLayout.pages?.length || previewLayout.components.some(c=>c.rotation)) ? {layout:previewLayout,rotation_selection:previewSelection(previewLayout)} : previewLayout), signal: previewAbort.signal });
     if (sequence !== previewSequence || !editing) return;
     draftImage = `data:image/png;base64,${result.png_base64}`;
     reports = result.components;
@@ -332,6 +356,12 @@ function renderReport() {
 }
 function render(rebuildInspector = true) {
   const isDirty = dirty();
+  const shown = saved.layout.pages?.find(page => page.id===saved.displayed_page)?.name;
+  const pageName = $('current-page-name');
+  pageName.hidden = !saved.layout.pages?.length || viewingDraft;
+  pageName.textContent = shown || 'Pinned items';
+  $('display-pages').hidden = !active() || !!designSession || editingContents();
+  if (!$('display-pages').hidden && rebuildInspector) retainFocus($('page-controls'),buildPageControls);
   if (!designSession) { button('refresh').hidden=false; button('designs-main').hidden=false; }
   button('edit').hidden = editing;
   button('edit').disabled = !connected;
@@ -429,8 +459,9 @@ function buildComponentList() {
     return;
   }
   const layout = viewingDraft ? draft : saved.layout;
-  $('component-count').textContent = String(layout.components.length);
-  for (const c of layout.components) {
+  const visible = visibleComponents(layout, viewingDraft ? previewPage(layout)?.id : saved.displayed_page ?? undefined);
+  $('component-count').textContent = String(visible.length);
+  for (const c of visible) {
     const item = node('button', `component-item ${active() && selected === c.id ? 'selected' : ''}`);
     item.setAttribute('aria-label', `Select ${name(c)}`); item.dataset.component = c.id;
     item.append(node('span', 'component-icon', c.blocks.some(b => b.source.kind === 'clock') ? '◷' : c.blocks.some(b => b.source.kind === 'field') ? '≋' : 'Aa'));
@@ -514,7 +545,7 @@ function buildOverlays() {
   overlays.replaceChildren();
   if (!active()) return;
   if (editingContents()) { renderElementOverlays(overlays); return; }
-  for (const c of draft.components) {
+  for (const c of visibleComponents(draft,previewPage(draft)?.id)) {
     const box = node('div', `component-box ${selected === c.id ? 'selected' : ''} ${drag?.id === c.id && drag.invalid ? 'invalid' : ''}`);
     box.dataset.component = c.id;
     box.setAttribute('role', 'button');
@@ -632,12 +663,59 @@ function section(title: string, parent: HTMLElement) {
   const result = node('section', 'property-section'); result.append(node('h3', '', title)); parent.append(result); return result;
 }
 function renderInspector() { retainFocus($('inspector-body'), buildInspector); }
+function buildPageControls() {
+  const panel=$('page-controls');
+  panel.replaceChildren();
+  const pages = draft.pages ?? [];
+  const page = previewPage(draft);
+  const actions=node('div','page-actions');
+  if (page) {
+    select('Preview page',page.id,pages.map(p=>[p.id,p.name]),panel,value=>{
+      previewPageId=value; normaliseSelection(); render(); queuePreview();
+    });
+    const edit = (fn:(p:DisplayPage)=>void) => change(layout=>fn(layout.pages!.find(p=>p.id===page.id)!));
+    const input=node('input'); input.value=page.name; input.maxLength=96;
+    input.onchange=()=>{ const name=input.value.trim(); if (name && new TextEncoder().encode(name).length<=96) edit(p=>{p.name=name;}); else {input.value=page.name;notice('Use a page name of 1–96 bytes.',true);} };
+    label('Page name',input,panel);
+    numeric('Time on screen (seconds)',page.dwell_secs,5,86400,panel,value=>edit(p=>{p.dwell_secs=value;}));
+    select('When to show',page.window?'window':'always',[['always','All day'],['window','Time of day']],panel,value=>edit(p=>{
+      if (value==='always') delete p.window;
+      else p.window={timezone:draftSettings.quiet_hours?.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',start:'07:00',end:'10:00'};
+    }));
+    if (page.window) {
+      const window=page.window;
+      select('Page timezone',window.timezone,zones.map(z=>[z,z]),panel,zone=>edit(p=>{p.window!.timezone=zone;}));
+      for (const key of ['start','end'] as const) {
+        const input=node('input'); input.type='time'; input.value=window[key];
+        input.onchange=()=>{
+          if (!input.value || input.value===window[key==='start'?'end':'start']) {input.value=window[key];notice('Choose different start and end times.',true);return;}
+          edit(p=>{p.window![key]=input.value;});
+        };
+        label(key==='start'?'Start time':'End time',input,panel);
+      }
+    }
+    const index=pages.indexOf(page);
+    const move=(by:number)=>change(l=>{const [moved]=l.pages!.splice(index,1);l.pages!.splice(index+by,0,moved!);});
+    action('Move earlier','Move page earlier',actions,()=>move(-1),index===0);
+    action('Move later','Move page later',actions,()=>move(1),index===pages.length-1);
+    action('Remove page','Remove empty page',actions,()=>change(l=>{l.pages!.splice(index,1);if (!l.pages!.length) delete l.pages;}),page.components.length>0);
+    panel.append(node('p','subtle','Select a component and open Position to pin it or move it to a page. A page must be empty before removal.'));
+  }
+  action('Add page','Add display page',actions,()=>{
+    const id=identifier('page');
+    previewPageId=id;
+    change(l=>{(l.pages??=[]).push({id,name:'Page '+(pages.length+1),dwell_secs:300,components:[]});});
+  },pages.length>=16);
+  panel.append(actions);
+}
 function previewSelection(layout:Layout):Record<string,string> {
-  return Object.fromEntries(layout.components.filter(c=>c.rotation).map(area=>{
+  const selection=Object.fromEntries(layout.components.filter(c=>c.rotation).map(area=>{
     const members=area.rotation!.members;
     const choices=[rotationPreview.get(area.id), saved.rotations?.find(r=>r.component_id===area.id)?.shown_member,area.rotation!.paused_member];
     return [area.id,choices.find(id=>members.some(item=>item.id===id))??members[0]!.id];
   }));
+  if (layout.pages?.length) selection['@page']=previewPage(layout)!.id;
+  return selection;
 }
 function previewRotation(area:Component, member:string) {
   rotationPreview.set(area.id,member); queuePreview(); renderInspector();
@@ -744,7 +822,7 @@ function renderRotationPicker(parent:HTMLElement) {
     parent.append(row);
   };
   parent.append(node('h3','','On your display'));
-  const available=draft.components.filter(c=>!c.rotation&&c.id!==area.id);
+  const available=visibleComponents(draft,previewPage(draft)?.id).filter(c=>!c.rotation&&c.id!==area.id);
   for(const item of available)choice(name(item),item,builtinDesigns,undefined,item.id);
   if(!available.length)parent.append(node('p','','No other components to move here.'));
   parent.append(node('h3','','Saved designs'));
@@ -829,6 +907,14 @@ function buildInspector() {
   }
   if (!editingContents()) {
     const placement = section('Position & size', positionPane);
+    if (draft.pages?.length) {
+      select('Show component on',pageFor(draft,id) ?? '',[['','Every page (pinned)'],...draft.pages.map((p):[string,string]=>[p.id,p.name])],placement,value=>change(layout=>{
+        for (const p of layout.pages ?? []) {
+          p.components=p.components.filter(item=>item!==id);
+          if (p.id===value) p.components.push(id);
+        }
+      }));
+    }
     const geometry = node('div', 'field-grid'); placement.append(geometry);
     for (const [key, title, min, max] of [['x', 'X', 0, draft.display.width - c.rect.width], ['y', 'Y', 0, draft.display.height - c.rect.height], ['width', 'Width', 32, draft.display.width], ['height', 'Height', 32, draft.display.height]] as const) {
       numeric(title, c.rect[key], min, max, geometry, n => updateComponent(c => { c.rect[key] = n; }));
@@ -1261,7 +1347,7 @@ async function poll() {
       if (changedSchema && active() && !document.activeElement?.closest('input,textarea,select')) renderInspector();
     }
     const rotationChanged=current.rotation_epoch!==saved.rotation_epoch;
-    saved.rotation_epoch=current.rotation_epoch; saved.rotations=current.rotations; updateRotationStatus();
+    saved.displayed_page=current.displayed_page; saved.rotation_epoch=current.rotation_epoch; saved.rotations=current.rotations; updateRotationStatus();
     if(rotationChanged&&editing&&viewingDraft&&!designSession)queuePreview();
     saved.updating=current.updating; saved.mode=current.mode;saved.display_frame_available=current.display_frame_available;saved.display_warning=current.display_warning;
     if (designSession) { const minute=Math.floor(current.clock_now/60); if(minute!==draftMinute&&component()?.blocks.some(block=>block.source.kind==='clock')){draftMinute=minute;queuePreview();} connected=true; saved.phase=current.phase; saved.refresh=current.refresh; saved.clock_now=current.clock_now; saved.data_revision=current.data_revision; updateStatus(); return; }
@@ -1775,7 +1861,7 @@ function bindingCatalog(): Dataset[] {
 }
 function useSavedDesign(design: SavedDesign, source: string) {
   const c=bindDesign(design.component,source); c.id=identifier('component'); c.label=design.name;
-  const rect=designFits(c,draft);
+  const rect=designFits(c,placementLayout(draft));
   if (!rect) {startDesigner(design.connector_id,source,design.component,design.id);notice('No free area fits this design yet. It stays editable here.');return;}
   c.rect=rect; selected=c.id; contentMode=false; selectedElement=null;
   change(layout=>layout.components.push(c)); closePicker();
@@ -1966,7 +2052,7 @@ function placeDesign() {
   if (session.original) layout.components=layout.components.filter(component=>component.id!==session.original);
   let rect: Rect|null=null;
   if (original && validRect({...target.rect,x:original.rect.x,y:original.rect.y},target.id,{...layout,components:[...layout.components,target]})) rect={...target.rect,x:original.rect.x,y:original.rect.y};
-  rect??=designFits(target,layout);
+  rect??=designFits(target,original && !pageFor(layout,original.id) ? layout : placementLayout(layout));
   if (!rect) { notice('This design does not fit a free area yet. Make it smaller, or save it and make room on your display. Your design is kept.',true); return; }
   target.rect=rect; target.id=session.original??identifier('component');
   const previous=session.previous; const originalId=session.original; clearDesignerChrome(); restoreEditor(previous);
