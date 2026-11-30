@@ -186,3 +186,10 @@ remain pending.
 
 [Positioned internal elements](internal-editor.md) extend the block builder with
 measured flow conversion and separately clipped content-local rectangles.
+
+## Panel text weight
+
+Panel text defaults to the bundled DejaVu Sans Bold face. Existing layouts that
+omit font weight inherit this default. An explicit Regular setting uses the
+bundled regular face. Both measurement and rasterisation use the selected face,
+so fit calculations and panel previews account for its glyph widths.

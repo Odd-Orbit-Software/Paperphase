@@ -554,3 +554,17 @@ fn overlapping_items_render_within_their_shared_component() {
         }
     }
 }
+
+#[test]
+fn old_layouts_default_to_bold_and_regular_keeps_its_own_glyphs() {
+    let mut scene = literal("Meeting", 18, "clip");
+    let mut renderer = Renderer::new().unwrap();
+    let bold = renderer.render(&scene, &data(), 101).unwrap().frame;
+    scene.components[0].blocks[0].font_weight = paperphase_core::FontWeight::Regular;
+    let regular = renderer.render(&scene, &data(), 101).unwrap().frame;
+    let ink =
+        |frame: &paperphase_render::Frame| frame.bits().iter().map(|b| b.count_ones()).sum::<u32>();
+    assert!(ink(&bold) > ink(&regular));
+    scene.components[0].blocks[0].font_weight = paperphase_core::FontWeight::Bold;
+    assert_eq!(renderer.render(&scene, &data(), 101).unwrap().frame, bold);
+}

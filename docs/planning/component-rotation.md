@@ -1,27 +1,21 @@
 # Alternating components and making better use of display space
 
-Status: component rotation is implemented on `component-rotation`; the other
-five ideas remain potential screen-improvement TODOs. Physical rotation
-validation is tracked separately from desktop checks.
-Automatic full/partial updates and screen-wide health enforcement are now
-working. The owner selected component rotation as the next feature after
-committing `1ba8dfa`; GitHub release updates remain planned separately. Other
-ideas below remain potential follow-up work.
-Detailed UX, cadence, priority within this group and acceptance criteria will be
-settled using the real panel's refresh/ghosting measurements.
+Component rotation is available as **Show in turns**. The next display work
+follows foundation.4 (heavier default text and Update all).
 
-## Potential screen improvements — after physical-display integration
+1. Combine selected RSS feeds into a short headline list. Keep the source
+   visible beside each headline and reuse the feeds' existing polling schedules.
+2. Ship whole-display pages **with time-of-day scheduling in the same update**.
+   Give pages an order and dwell time. Pin components such as a clock across
+   pages. At each change, rotate among pages eligible at the current local time.
+   An always-eligible page can fill gaps between scheduled views.
 
-- [x] Alternate components in one area, with order, timing and browser preview.
-- [ ] Combine multiple feeds into one source-labelled headline list.
-- [ ] Add display pages while keeping important information pinned.
-- [ ] Schedule different views for different times or days.
-- [ ] Prioritise relevant upcoming events, departures and meaningful changes.
-- [ ] Alternate compact summaries with fuller detail views, retaining readable text.
+The page editor should make its timezone visible and preview a page without
+refreshing the panel. Exercise window boundaries, ranges that cross midnight,
+clock changes and quiet-hours resume. Confirm readability and cadence on the Pi.
 
-Start by evaluating pinned information plus one rotating news area. The
-scheduler/driver work can account for future rotation deadlines without adding
-these user-facing features before hardware validation.
+Separately, prioritising imminent events and alternating summaries with detail
+remain potential improvements.
 
 ## Requested capability: show components in turns
 
@@ -68,8 +62,8 @@ later rather than leading the first-use workflow.
 
 ## Details for the deferred improvement backlog
 
-The owner approved retaining these options as potential TODOs after hardware
-work; their final implementation scope remains to be decided:
+The descriptions below give examples for the agreed sequence above and the
+remaining ideas.
 
 1. **Combined source lists:** merge selected feeds into one headline list, retain
    source labels, and show only the useful top few entries. Complements alternate

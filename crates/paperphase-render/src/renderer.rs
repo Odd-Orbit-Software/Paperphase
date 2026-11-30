@@ -9,14 +9,15 @@ use fontdue::{
     },
 };
 use paperphase_core::{
-    Align, Binding, Component, ContentLayout, FieldKind, IconReference, Layout, Overflow, Rect,
-    STATUS_HEIGHT, Snapshot, SnapshotSet, TextBlock, TextSource,
+    Align, Binding, Component, ContentLayout, FieldKind, FontWeight, IconReference, Layout,
+    Overflow, Rect, STATUS_HEIGHT, Snapshot, SnapshotSet, TextBlock, TextSource,
 };
 use serde::Serialize;
 
 use crate::{Frame, IconPackInfo, IconStore};
 
-const FONT: &[u8] = include_bytes!("../../../assets/fonts/DejaVuSans.ttf");
+const REGULAR_FONT: &[u8] = include_bytes!("../../../assets/fonts/DejaVuSans.ttf");
+const BOLD_FONT: &[u8] = include_bytes!("../../../assets/fonts/DejaVuSans-Bold.ttf");
 const CACHE_BYTES: usize = 2 * 1024 * 1024;
 const CACHE_ENTRIES: usize = 1024;
 
@@ -96,7 +97,8 @@ pub struct RenderedFrame {
 
 pub struct Renderer {
     icons: IconStore,
-    font: Font,
+    regular: Font,
+    bold: Font,
     flow: TextLayout,
     cache: HashMap<GlyphRasterConfig, (Metrics, Vec<u8>)>,
     cache_bytes: usize,
@@ -112,10 +114,11 @@ impl Renderer {
     }
 
     pub fn with_icons(icons: IconStore) -> Result<Self> {
-        let font = Font::from_bytes(FONT, FontSettings::default()).map_err(|e| anyhow!(e))?;
+        let load = |bytes| Font::from_bytes(bytes, FontSettings::default()).map_err(|e| anyhow!(e));
         Ok(Self {
             icons,
-            font,
+            regular: load(REGULAR_FONT)?,
+            bold: load(BOLD_FONT)?,
             flow: TextLayout::new(CoordinateSystem::PositiveYDown),
             cache: HashMap::new(),
             cache_bytes: 0,
@@ -344,6 +347,7 @@ impl Renderer {
                     text: String::new(),
                 },
                 font_size: 11,
+                font_weight: FontWeight::Bold,
                 align: Align::Left,
                 overflow: Overflow::Clip,
                 rect: None,
@@ -360,6 +364,10 @@ impl Renderer {
         style: &TextBlock,
         clip: Rect,
     ) -> TextMetrics {
+        let font = match style.font_weight {
+            FontWeight::Regular => &self.regular,
+            FontWeight::Bold => &self.bold,
+        };
         let mut fallback = false;
         let mut text: String = text
             .chars()
@@ -368,7 +376,7 @@ impl Renderer {
                     return None;
                 }
                 let ch = if ch == '\t' { ' ' } else { ch };
-                if ch != '\n' && self.font.lookup_glyph_index(ch) == 0 {
+                if ch != '\n' && font.lookup_glyph_index(ch) == 0 {
                     fallback = true;
                     Some('\u{fffd}')
                 } else {
@@ -379,31 +387,31 @@ impl Renderer {
         let px = f32::from(style.font_size);
         let minimum_width = text
             .chars()
-            .map(|ch| self.font.metrics(ch, px).advance_width.ceil() as u32)
+            .map(|ch| font.metrics(ch, px).advance_width.ceil() as u32)
             .max()
             .unwrap_or(0);
         let natural_width = if matches!(style.overflow, Overflow::Wrap) {
             text.lines()
-                .map(|line| measure(&self.font, line, px).ceil() as u32)
+                .map(|line| measure(font, line, px).ceil() as u32)
                 .max()
                 .unwrap_or(0)
         } else {
-            measure(&self.font, &text.replace('\n', " "), px).ceil() as u32
+            measure(font, &text.replace('\n', " "), px).ceil() as u32
         };
         let width = clip.width as f32;
         let wrap = matches!(style.overflow, Overflow::Wrap);
         let mut overflow = false;
         if !wrap {
             text = text.replace('\n', " ");
-            if measure(&self.font, &text, px) > width {
+            if measure(font, &text, px) > width {
                 overflow = true;
                 if matches!(style.overflow, Overflow::Ellipsis) {
-                    let end = measure(&self.font, "…", px);
+                    let end = measure(font, "…", px);
                     let mut shortened = String::new();
                     let mut advance = 0.0;
                     if end <= width {
                         for ch in text.chars() {
-                            let next = self.font.metrics(ch, px).advance_width.ceil();
+                            let next = font.metrics(ch, px).advance_width.ceil();
                             if advance + next + end > width {
                                 break;
                             }
@@ -424,7 +432,7 @@ impl Renderer {
         let offset = if wrap {
             0.0
         } else {
-            let space = (width - measure(&self.font, &text, px)).max(0.0);
+            let space = (width - measure(font, &text, px)).max(0.0);
             match style.align {
                 Align::Left => 0.0,
                 Align::Center => space / 2.0,
@@ -439,8 +447,7 @@ impl Renderer {
             line_height: 1.15,
             ..LayoutSettings::default()
         });
-        self.flow
-            .append(&[&self.font], &TextStyle::new(&text, px, 0));
+        self.flow.append(&[font], &TextStyle::new(&text, px, 0));
         let height = self.flow.height().ceil() as u32;
         let mut visible_height = height;
         // Line advance includes leading/descender room. A tight positioned box
@@ -462,7 +469,7 @@ impl Renderer {
                 continue;
             }
             if !self.cache.contains_key(&glyph.key) {
-                let (metrics, bitmap) = self.font.rasterize_config(glyph.key);
+                let (metrics, bitmap) = font.rasterize_config(glyph.key);
                 if self.cache.len() >= CACHE_ENTRIES
                     || self.cache_bytes + bitmap.len() > CACHE_BYTES
                 {

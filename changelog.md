@@ -9,6 +9,22 @@ Owner accepted the component designer and authorized its commit, merge to
 `main`, and GitHub push. This publication also includes the previously local
 UIUX redesign commit. Foundation version remains `0.1.0`.
 
+### Foundation.4 display text and bulk updates
+
+Panel text defaults to DejaVu Sans Bold. The renderer measures the selected
+face and caches its glyphs independently. Existing text keeps its pixel size,
+and owners can select Regular for individual items.
+
+Update all selects available upgrades on the chosen release channel. The Pi
+records the selected tags, updates plugins one at a time and updates the host
+last. Each next step waits for the supervisor's health acknowledgement. A failed
+job stops the batch and retains earlier successful installations.
+
+Desktop validation covers the full repository check, actual bold/regular
+raster output, update planning and rollback, the embedded editor build, Google
+callback tests and the browser suite. Panel readability and a multi-package
+update on the owner's Pi still need physical verification.
+
 ### Shared Google onboarding
 
 Merged/pushed the tested release branch to `main` at `a3c36bd`, then implemented

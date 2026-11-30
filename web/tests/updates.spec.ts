@@ -59,3 +59,22 @@ test('target controls retain focus and uploaded files survive polling, then prog
  const progress=page.getByRole('region',{name:'Update progress'});await expect(progress).toBeFocused();const box=await progress.boundingBox();expect(box!.y).toBeGreaterThanOrEqual(0);expect(box!.y).toBeLessThan(200);
  const first=await page.evaluate(()=>window.scrollY);await page.waitForTimeout(1200);expect(Math.abs(await page.evaluate(()=>window.scrollY)-first)).toBeLessThan(2);
 });
+
+test('Update all confirms one device-owned batch with the selected release channel',async({page})=>{
+  const state={...baseState(),batch:null as any};let starts=0;
+  await page.route('**/api/updates',r=>r.fulfill({json:state}));
+  await page.route('**/api/updates/install-all',async r=>{
+    starts++;expect(r.request().postDataJSON()).toEqual({experimental:true});
+    state.job={id:'one',target:'weather.open-meteo',phase:'downloading',message:'Downloading',finished:false,release:null};
+    state.batch={number:1,total:2,target:'Weather',continuing:false,error:null};
+    await r.fulfill({json:{count:2,job:state.job}});
+  });
+  await open(page);await page.locator('#update-advanced summary').click();
+  await page.getByLabel('Include experimental pre-releases').check();
+  await page.getByRole('button',{name:'Update all',exact:true}).click();
+  await page.getByRole('dialog').getByRole('button',{name:'Update all',exact:true}).click();
+  await expect(page.getByRole('region',{name:'Update progress'})).toContainText('Update 1 of 2 · Weather');
+  await page.reload();await open(page);
+  await expect(page.getByRole('button',{name:'Update all',exact:true})).toBeDisabled();
+  expect(starts).toBe(1);
+});

@@ -939,7 +939,11 @@ function buildInspector() {
     card.append(sourceOptions);
     const styles = section(elementName(block), stylePane); styles.dataset.block = block.id;
     const typography = node('div', 'field-grid'); styles.append(typography);
-    if (block.source.kind !== 'icon') numeric('Font size (px)', block.font_size, 8, 256, typography, value => updateBlock(b => { b.font_size = value; }));
+    if (block.source.kind !== 'icon') {
+      numeric('Font size (px)', block.font_size, 8, 256, typography, value => updateBlock(b => { b.font_size = value; }));
+      select('Font weight', block.font_weight ?? 'bold', [['bold','Bold'],['regular','Regular']], typography,
+        value => updateBlock(b => { if (value === 'regular') b.font_weight = 'regular'; else delete b.font_weight; }));
+    }
     select('Alignment', block.align ?? 'left', [['left', 'Left'], ['center', 'Centre'], ['right', 'Right']], typography, value => updateBlock(b => { b.align = value; }));
     if (block.source.kind !== 'icon') select('Overflow', block.overflow ?? 'wrap', [['wrap', 'Wrap'], ['clip', 'Clip'], ['ellipsis', 'Ellipsis']], styles, value => updateBlock(b => { b.overflow = value; }));
   });

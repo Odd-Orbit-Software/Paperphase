@@ -27,6 +27,11 @@ test('content editing preserves flow and keyboard focus through selection, prope
   await page.getByRole('tab',{name:'Style',exact:true}).click();
   await page.getByLabel('Font size (px)',{exact:true}).first().fill('27');
   await page.getByLabel('Font size (px)',{exact:true}).first().press('Tab');
+  const weight = page.getByLabel('Font weight',{exact:true}).first();
+  await expect(weight).toBeFocused();
+  await expect(weight).toHaveValue('bold');
+  await weight.selectOption('regular');
+  await weight.press('Tab');
   await expect(page.getByLabel('Alignment',{exact:true}).first()).toBeFocused();
   const overlay = page.locator('.component-box[data-component="header"]');
   await overlay.focus(); await page.keyboard.press('ArrowRight');
@@ -39,6 +44,7 @@ test('content editing preserves flow and keyboard focus through selection, prope
   await page.getByRole('button',{name:'Save to display',exact:true}).click();
   await expect(page.getByRole('button',{name:'Edit layout',exact:true})).toBeVisible();
   const state = await (await request.get('/api/state')).json();
+  expect(state.layout.components.find((c:{id:string})=>c.id==='header').blocks[0].font_weight).toBe('regular');
   expect(state.layout.components.find((c:{id:string})=>c.id==='header').content_layout ?? 'flow').toBe('flow');
 });
 

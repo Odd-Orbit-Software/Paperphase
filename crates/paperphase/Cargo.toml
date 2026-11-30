@@ -10,6 +10,7 @@ publish.workspace = true
 default-run = "paperphase"
 
 [dependencies]
+semver = "1"
 csv.workspace = true
 flate2.workspace = true
 crc32fast.workspace = true

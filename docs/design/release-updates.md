@@ -6,6 +6,15 @@ published on 2026-11-21 from commit `2f92ef7`. The foundation application/packag
 version remains `0.1.0`. The centered follow-up `v0.1.0-foundation.2` was
 published from commit `e734554` and qualified on the same Pi.
 
+## Updating several installed targets
+
+The host pins a release tag for each eligible target at confirmation. Each
+ordinary supervisor job stores the batch and its position beside its own job
+record before becoming current. The restarted application reads that record and
+advances only after the supervisor marks the current installation healthy.
+A rollback or failed download stops the batch. Plugin updates run before the
+application, so the existing supervisor protocol also works for a batch.
+
 ## Tag-triggered Pi releases
 
 A foundation tag starts two read-only jobs. One runs the ordinary repository

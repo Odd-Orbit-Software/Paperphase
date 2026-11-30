@@ -391,6 +391,7 @@ body.dragging, body.dragging * { cursor: grabbing; user-select: none; }
 .device-navigation { display: flex; flex-direction: column; gap: 8px; margin: 24px 0; }
 .device-navigation button { text-align: left; }
 .updates-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; padding: 28px; border-bottom: 1px solid var(--line); }
+.update-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .updates-heading h2 { margin-bottom: 8px; }
 .update-setup, .update-progress, .update-software, .update-advanced { padding: 24px 28px; border-bottom: 1px solid var(--line); }
 .update-setup p, .update-progress p { max-width: 70ch; line-height: 1.6; }

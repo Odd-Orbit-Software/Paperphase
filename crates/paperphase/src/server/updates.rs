@@ -1,4 +1,5 @@
 //! Owner update API and display hand-off. Activation belongs to the independent agent.
+mod batch;
 use super::{ApiError, ApiResult, Shared, internal, invalid, scheduling};
 use anyhow::{Context, Result, ensure};
 use axum::{
@@ -7,6 +8,7 @@ use axum::{
     extract::{Query, State},
     http::StatusCode,
 };
+pub(super) use batch::{install_all, resume_batch};
 use paperphase::update::{
     agent, package, releases,
     store::{self, Installation, Job, Phase},
@@ -84,8 +86,15 @@ pub(super) async fn status(State(app): State<Shared>) -> ApiResult<Json<Value>> 
         let installed=active.slots.get(id).map(|slot|json!({"version":slot.manifest.version,"build":slot.manifest.build,"tag":slot.manifest.release}));
         json!({"id":id,"name":target.label,"repository":target.repository,"installed":installed,"publisher_configured":!target.trusted_keys.is_empty()})
     }).collect::<Vec<_>>();
+    let job = service.config.job().map_err(internal)?;
+    let batch = job
+        .as_ref()
+        .map(|job| batch::summary(&service.config, job))
+        .transpose()
+        .map_err(internal)?
+        .flatten();
     Ok(Json(
-        json!({"managed":true,"status_port":service.config.status_port,"version":env!("CARGO_PKG_VERSION"),"targets":targets,"job":service.config.job().map_err(internal)?.map(public_job)}),
+        json!({"batch":batch,"managed":true,"status_port":service.config.status_port,"version":env!("CARGO_PKG_VERSION"),"targets":targets,"job":job.map(public_job)}),
     ))
 }
 #[derive(Deserialize)]
@@ -159,6 +168,7 @@ pub(super) async fn install(
             "A trusted publisher key is needed before this target can be updated.",
         ));
     }
+    batch::ensure_available(&service.config).map_err(invalid)?;
     let job = service.config.start_job(&request.target).map_err(invalid)?;
     let response = public_job(job.clone());
     let work = Arc::clone(&service);
@@ -204,6 +214,7 @@ pub(super) async fn upload(
             "The release package is empty or exceeds the download limit.",
         ));
     }
+    batch::ensure_available(&service.config).map_err(invalid)?;
     let job = service.config.start_job(&request.target).map_err(invalid)?;
     let response = public_job(job.clone());
     let work = Arc::clone(&service);

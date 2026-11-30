@@ -46,3 +46,10 @@ field**. Pick the information group and a text field containing icon names from
 the chosen pack. Weather provides **Current weather → Icon key**; this is the
 default when switching a weather icon to a data field. Numeric readings cannot
 directly select an icon without a plugin field that maps them to icon names.
+
+## Panel text weight
+
+Text now defaults to **Bold**, including text in existing layouts. Select a text
+item and open **Style → Font weight** to choose **Regular**. The pixel size stays
+the same. Check your longest headline or event in Preview because bold letters
+can change where the line wraps.

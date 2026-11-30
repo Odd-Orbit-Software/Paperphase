@@ -6,6 +6,14 @@ layout draft first, including changes in other open tabs. Updates are manual;
 checking does not install anything. Experimental pre-releases are excluded
 unless enabled under **Advanced update options**.
 
+From foundation.4, **Device → Updates → Update all** checks every registered
+plugin and the application on your selected release channel. Enable experimental
+releases to include foundation builds. Save your draft in each open editor tab,
+then confirm once. You can close the browser and reopen Updates to see progress.
+Each plugin restarts and passes its health check before the next update begins.
+The application goes last. If an update fails, earlier successful updates stay
+installed. Review the error and run Update all again after resolving it.
+
 Paperphase downloads the selected package, verifies the trusted publisher,
 platform/ABI and all files, then shows **Updating Paperphase** on the e-paper.
 It waits for acknowledgement before stopping. The supervisor backs up private

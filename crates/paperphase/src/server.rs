@@ -490,6 +490,7 @@ pub fn run(
             )
             .route("/api/updates", get(updates::status))
             .route("/api/updates/check", post(updates::check))
+            .route("/api/updates/install-all", post(updates::install_all))
             .route("/api/updates/install", post(updates::install))
             .route(
                 "/api/updates/upload",
@@ -599,6 +600,7 @@ pub fn run(
         let reference_scheduler = fetching::start_references(Arc::clone(&app));
         let fetch_scheduler = fetching::start(Arc::clone(&app));
         let scheduler = scheduling::start(Arc::clone(&app));
+        let batch = updates::resume_batch(Arc::clone(&app))?;
         let browser_address = if address.ip().is_unspecified() {
             SocketAddr::new(
                 if address.is_ipv4() {
@@ -634,6 +636,9 @@ pub fn run(
                 }
             })
             .await?;
+        if let Some(task) = batch {
+            task.abort();
+        }
         scheduler.abort();
         reference_scheduler.abort();
         fetch_scheduler.abort();

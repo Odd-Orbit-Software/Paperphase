@@ -1,7 +1,7 @@
 type Release = {tag:string;name:string;notes:string;url:string;prerelease:boolean;asset:{name:string;bytes:number}};
 type Target = {id:string;name:string;repository:string;publisher_configured:boolean;installed:{version:string;build:string;tag:string}|null};
 type Job = {id:string;target:string;phase:string;message:string;finished:boolean;release:{tag:string;version:string;build:string}|null};
-type Status = {managed:boolean;version:string;status_port?:number;targets:Target[];job:Job|null};
+type Status = {managed:boolean;version:string;status_port?:number;batch?:{number:number;total:number;target:string;error:string|null;continuing:boolean}|null;targets:Target[];job:Job|null};
 type Hooks = {api:<T>(path:string,options?:RequestInit)=>Promise<T>;unsaved:()=>boolean;confirm:(title:string,description:string,accept:string)=>Promise<boolean>;changed:()=>void;retain:(build:()=>void)=>void};
 const el=<K extends keyof HTMLElementTagNameMap>(tag:K,content='',className='')=>{const n=document.createElement(tag);n.textContent=content;n.className=className;return n;};
 const button=(text:string,action:()=>void,disabled=false)=>{const b=el('button',text);b.type='button';b.onclick=action;b.disabled=disabled;return b;};
@@ -23,7 +23,7 @@ export class UpdatePanel {
   private reconnecting=false;
   private packageInput=el('input');
   constructor(private root:HTMLElement,private hooks:Hooks){}
-  inProgress(){return this.starting||!!this.state?.job&&(!this.state.job.finished||this.state.job.phase==='recovery_required');}
+  inProgress(){return this.starting||!!this.state?.batch?.continuing||!!this.state?.job&&(!this.state.job.finished||this.state.job.phase==='recovery_required');}
   isReconnecting(){return this.reconnecting&&this.inProgress();}
   open(){this.visible=true;this.render();void this.poll();}
   close(){this.visible=false;}
@@ -76,6 +76,21 @@ export class UpdatePanel {
     }catch(error){this.error=error instanceof Error?error.message:String(error);this.message='';}
     finally{this.starting=false;this.notify();void this.poll();}
   }
+  private async updateAll(){
+    if(this.inProgress()||this.checking||this.hooks.unsaved())return;
+    const channel=this.experimental?'Experimental releases are included.':'Only standard releases are included.';
+    if(!await this.hooks.confirm('Update all software?',`Install the latest compatible release for each installed plugin and Paperphase. ${channel} Each update restarts the display service. Keep power connected. You can close this tab after the batch starts.`,'Update all'))return;
+    if(this.inProgress()||this.hooks.unsaved())return;
+    this.starting=true;this.error='';this.message='Checking for updates…';this.notify();
+    try{
+      const result=await this.hooks.api<{count:number;job:Job|null}>('/api/updates/install-all',{
+        method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({experimental:this.experimental})
+      });
+      if(this.state&&result.job)this.state.job=result.job;
+      this.message=result.count?'':'No eligible updates found for this release channel.';
+    }catch(error){this.error=error instanceof Error?error.message:String(error);this.message='';}
+    finally{this.starting=false;this.notify();await this.poll();}
+  }
   render(){this.hooks.retain(()=>this.build());}
   private build(){
     this.root.replaceChildren();
@@ -87,7 +102,8 @@ export class UpdatePanel {
       const link=el('a','Read installation instructions');link.href=this.helpUrl();link.target='_blank';link.rel='noopener noreferrer';advanced.append(link);setup.append(advanced);this.root.append(setup);return;
     }
     const blocked=this.inProgress();
-    const check=button(this.checking?'Checking releases…':'Check for updates',()=>void this.check(),this.checking||blocked);check.className='primary';header.append(check);
+    const check=button(this.checking?'Checking releases…':'Check for updates',()=>void this.check(),this.checking||blocked);const all=button('Update all',()=>void this.updateAll(),this.checking||blocked||this.hooks.unsaved());all.className='primary';
+    const actions=el('div','','update-actions');actions.append(check,all);header.append(actions);
     if(this.hooks.unsaved())this.root.append(el('p','Save or discard your layout changes before installing an update. You can still check releases.','update-advisory'));
     if(this.error){const error=el('p',this.error,'notice error');error.setAttribute('role','alert');this.root.append(error);}
     if(this.message){const message=el('p',this.message,'subtle');message.setAttribute('role','status');this.root.append(message);}
@@ -95,6 +111,12 @@ export class UpdatePanel {
     if(job){
       const progress=el('section','','update-progress');progress.id='update-progress';progress.tabIndex=-1;progress.setAttribute('aria-label','Update progress');
       progress.append(el('h3',job.phase==='healthy'?'Update complete':job.phase==='rolled_back'?'Previous version restored':job.phase==='failed'?'Update was not installed':job.phase==='recovery_required'?'Recovery needed':'Update in progress'));
+      const batch=this.state.batch;
+      if(batch){
+        progress.prepend(el('p',`Update ${batch.number} of ${batch.total} · ${batch.target}`));
+        if(batch.error||['failed','rolled_back','recovery_required'].includes(job.phase))progress.append(el('p',batch.error??'Update all stopped. Earlier successful updates are installed.','field-error'));
+        else if(batch.continuing)progress.append(el('p','Starting the next update…'));
+      }
       const text=el('p',job.message);text.setAttribute('role',job.finished&&job.phase!=='healthy'?'alert':'status');progress.append(text);
       if(!job.finished){
         const steps=['Download','Verify','Updating screen','Restart & check'];const phases=[['downloading'],['verifying'],['waiting_for_display','ready_for_activation'],['backing_up','switching','starting','rolling_back']];

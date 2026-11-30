@@ -232,6 +232,15 @@ impl Installation {
         persist(&self.job_dir(&job.id)?.join("job.json"), job)
     }
     pub fn start_job(&self, target: &str) -> Result<Job> {
+        self.start_job_with(target, |_| Ok(()))
+    }
+
+    /// Write companion records before publishing the new current job pointer.
+    pub fn start_job_with(
+        &self,
+        target: &str,
+        prepare: impl FnOnce(&Path) -> Result<()>,
+    ) -> Result<Job> {
         ensure!(
             self.targets.contains_key(target),
             "unknown installed update target"
@@ -259,6 +268,7 @@ impl Installation {
             display_ack: None,
         };
         self.save_job(&job)?;
+        prepare(&path)?;
         persist(&self.root.join("current.json"), &id)?;
         Ok(job)
     }

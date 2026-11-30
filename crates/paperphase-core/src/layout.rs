@@ -135,6 +135,8 @@ pub struct TextBlock {
     pub source: TextSource,
     #[serde(default = "default_font_size")]
     pub font_size: u16,
+    #[serde(default, skip_serializing_if = "FontWeight::is_bold")]
+    pub font_weight: FontWeight,
     #[serde(default)]
     pub align: Align,
     #[serde(default)]
@@ -142,6 +144,20 @@ pub struct TextBlock {
     /// Content-local coordinates, excluding padding and the host status strip.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rect: Option<Rect>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FontWeight {
+    Regular,
+    #[default]
+    Bold,
+}
+
+impl FontWeight {
+    fn is_bold(&self) -> bool {
+        *self == Self::Bold
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Serialize)]
