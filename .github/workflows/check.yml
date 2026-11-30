@@ -2,6 +2,9 @@ name: Check
 
 on:
   push:
+    branches: ['**']
+    tags-ignore: ['v0.1.0-foundation.*']
+  workflow_call:
   pull_request:
 
 permissions:
@@ -28,6 +31,8 @@ jobs:
           git diff --exit-code -- web/dist
       - name: Check host and compiled guest
         run: sh scripts/check.sh
+      - name: Test Google callback service
+        run: node --test services/google-oauth-callback/*.test.mjs
       - name: Check desktop editor
         run: |
           pnpm --dir web exec playwright install --with-deps chromium

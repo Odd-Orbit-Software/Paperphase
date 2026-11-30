@@ -119,7 +119,40 @@ This foundation build retains completed transaction records, backups and release
 slots; automatic retention cleanup is not implemented yet. Check available disk
 space when maintaining the installation. Retained recovery files are private.
 
-## Publishing signed releases
+## Publish a Pi update with GitHub Actions
+
+Push an annotated foundation tag on a reviewed commit that is already on
+`main`. Use the next unused sequence number. The annotation becomes the release
+notes shown by the updater. For example, the Google onboarding release uses:
+
+```sh
+git tag -a v0.1.0-foundation.3 -m "Connect Google Calendar with the shared Paperphase sign-in service."
+git push origin refs/tags/v0.1.0-foundation.3
+```
+
+Follow **Actions → Pi release**. GitHub checks the tagged commit and builds the
+ARM64 app, supervisor and all nine plugins. After both jobs pass, the publisher
+uploads and verifies a draft, then opens it as an experimental pre-release.
+Owners can find it under **Device → Updates** with experimental releases enabled.
+A retry of a failed publish job can resume a draft. Use a new tag for new code.
+
+The GitHub environment `pi-release` allows selected **tags** matching
+`v0.1.0-foundation.*`. Give release tag creation rights to trusted maintainers.
+Its environment secret `PAPERPHASE_PUBLISHER_KEY_B64` contains the base64-encoded
+PKCS#8 key for `paperphase-release-1`. To provision the environment secret from
+a trusted machine with an authenticated GitHub CLI, stream the existing key
+directly into the CLI:
+
+```sh
+base64 -w0 /private/path/paperphase-release-1.pk8 |
+  gh secret set PAPERPHASE_PUBLISHER_KEY_B64 --env pi-release --repo Odd-Orbit-Software/Paperphase
+```
+
+The packager checks the public half against `deploy/publisher-keys.json`.
+Keep a private backup of the original publisher key. The VPS OAuth client
+and broker signing key are separate deployment credentials.
+
+## Manual package creation
 
 The repository provides `deploy/publisher-keys.json`; it contains public keys
 only. Publisher private keys stay outside source and images. The current local

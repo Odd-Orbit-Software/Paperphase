@@ -6,6 +6,20 @@ published on 2026-11-21 from commit `2f92ef7`. The foundation application/packag
 version remains `0.1.0`. The centered follow-up `v0.1.0-foundation.2` was
 published from commit `e734554` and qualified on the same Pi.
 
+## Tag-triggered Pi releases
+
+A foundation tag starts two read-only jobs. One runs the ordinary repository
+checks on the tagged commit, including the embedded editor asset comparison.
+The other checks tag ancestry on `main`, builds on a native ARM64 runner and
+passes the executables and Wasm modules to the publisher as a run-scoped
+artifact. The `pi-release` environment grants the publisher its signing secret.
+
+The release contains 10 signed packages and 10 public manifest sidecars. A
+bootstrap archive carries the executables, plugins, licences and installation
+files for a new Pi. Public build metadata, publisher keys and a checksum index
+complete the 24 assets. The publisher compares each draft asset's GitHub digest
+with its local SHA-256 before making the pre-release visible to update discovery.
+
 ## Ownership and private installation records
 
 `paperphase-update-agent` supervises a normal `paperphase serve` child. Its

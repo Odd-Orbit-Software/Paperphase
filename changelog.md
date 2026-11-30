@@ -56,6 +56,20 @@ Shared VPS deployment, Google branding/verification, real shared consent and
 renewal, native Pi performance and optical panel validation remain pending.
 Existing live private-client acceptance is not evidence for the new shared flow.
 
+### Automate signed Pi foundation releases
+
+Annotated foundation tags now trigger the repository checks and a native ARM64
+build. A tag-scoped GitHub environment signs the application and nine plugins
+with the installed publisher identity. GitHub publishes the experimental release
+after checking every draft asset digest. The bootstrap and update packages keep
+the foundation.2 asset names. Foundation application version remains `0.1.0`.
+
+Local verification built the ARM64 onboarding binaries, passed workflow lint,
+and matched the 24 asset names and bootstrap file list against foundation.2.
+All 10 package signatures, embedded payloads, manifest sidecars and checksums
+verified. Installing the new application and testing shared consent on a Pi
+require the published package and an owner-selected Google account.
+
 ### Center the physical Updating notice
 
 The owner confirmed the real GitHub update notice on the panel and requested
