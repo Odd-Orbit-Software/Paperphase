@@ -9,6 +9,13 @@ Owner accepted the component designer and authorized its commit, merge to
 `main`, and GitHub push. This publication also includes the previously local
 UIUX redesign commit. Foundation version remains `0.1.0`.
 
+### GitHub Actions runtime
+
+The checks and Pi release workflows now pin the official Node.js 24 actions
+for checkout (7.0.1), Node setup (7.1.0), artifact upload (7.0.2) and download
+(8.0.2). Verified each release commit’s declared runtime and workflow inputs.
+The embedded editor build already uses Node.js 24.
+
 ### Foundation.7 display refresh timing
 
 Refresh display, physical startup, the Updating notice and the return to saved
