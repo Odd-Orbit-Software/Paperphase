@@ -1891,6 +1891,9 @@ async function openDesignLibrary() {
 }
 function pluginLabel(id: string) { return id===builtinDesigns ? 'Text & time' : connectorDefinitions.find(plugin=>plugin.id===id)?.name ?? 'Unavailable plugin'; }
 function renderDesignLibrary() {
+  retainFocus($('design-library-page'), buildDesignLibrary);
+}
+function buildDesignLibrary() {
   const sources=$('design-source-choices'); sources.replaceChildren();
   const definitions=[{id:builtinDesigns,name:'Text & time'},...connectorDefinitions];
   const advanced=node('details','advanced');advanced.append(node('summary','','Demo & test sources'));const advancedList=node('div');advanced.append(advancedList);

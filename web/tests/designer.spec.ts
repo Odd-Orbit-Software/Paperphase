@@ -124,8 +124,19 @@ test('an overflowing existing component remains editable and can fit its content
 });
 
 test('designer transitions retain keyboard focus, field guidance and a reachable laptop item dock',async({page})=>{
-  await page.setViewportSize({width:1024,height:768});await page.goto('/');await page.getByRole('button',{name:'Component designs',exact:true}).click();
-  const create=page.getByRole('button',{name:'Create design for Text & time',exact:true});await create.focus();await page.keyboard.press('Enter');
+  await page.setViewportSize({width:1024,height:768});
+  await Promise.all([page.waitForResponse(r=>r.url().endsWith('/api/designs')), page.goto('/')]);
+  let releaseLibrary!: () => void;
+  const gate = new Promise<void>(resolve => { releaseLibrary = resolve; });
+  await page.route('**/api/designs', async route => { await gate; await route.continue(); }, {times:1});
+  await page.getByRole('button',{name:'Component designs',exact:true}).click();
+  const create=page.getByRole('button',{name:'Create design for Text & time',exact:true});
+  await create.focus();
+  const previous = await create.elementHandle();
+  releaseLibrary();
+  await expect.poll(()=>previous!.evaluate(el=>el.isConnected)).toBe(false);
+  await expect(create).toBeFocused();
+  await page.keyboard.press('Enter');
   await expect(page.getByLabel('Design name',{exact:true})).toBeFocused();await expect(page).toHaveTitle('Paperphase · Design component');
   await page.locator('#add-open').click();await page.keyboard.press('Enter');
   const text=page.getByRole('textbox',{name:'Text',exact:true});await expect(text).toBeFocused();await text.fill('A useful note');

@@ -54,6 +54,25 @@ overlapping rectangles on different pages, repeated local hours, overnight
 windows, pinned-only output and reopening a page without a layout save.
 The owner can verify cadence and readability on the physical panel.
 
+### Stabilise refresh tests and preserve design-library focus
+
+The RSS main-branch check failed while inspecting an active simulator operation
+after two saves. The simulator had already acknowledged that operation. Two
+scheduler tests now control acknowledgements explicitly. They check that the
+first frame remains visible until acknowledged, only the newest queued save
+runs next, and quiet hours hold subsequent work.
+
+Two earlier browser runs lost focus when a delayed design-library response
+replaced the focused Create design button. The editor restores focus to the
+replacement control. A deterministic browser test holds the library request
+until the button has focus, then verifies that Enter opens the designer. A
+Chromium comparison reproduced the focus loss with the previous editor and
+verified the corrected interaction.
+
+The full check passed with 228 Rust and 16 Python tests, along with Clippy,
+formatting and nine Wasm builds. All 56 browser tests passed. Both controlled
+scheduler scenarios also passed five consecutive runs.
+
 ### Shared Google onboarding
 
 Merged/pushed the tested release branch to `main` at `a3c36bd`, then implemented

@@ -65,6 +65,8 @@ struct Physical {
     lock: File,
 }
 pub(crate) struct Driver {
+    #[cfg(test)]
+    acknowledgements: Option<Mutex<std::sync::mpsc::Receiver<()>>>,
     physical: Option<Physical>,
 }
 pub(crate) struct Restored {
@@ -91,7 +93,23 @@ fn hash(bytes: &[u8]) -> String {
 }
 impl Driver {
     pub fn simulator() -> Self {
-        Self { physical: None }
+        Self {
+            physical: None,
+            #[cfg(test)]
+            acknowledgements: None,
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn controlled_simulator() -> (Self, std::sync::mpsc::Sender<()>) {
+        let (send, receive) = std::sync::mpsc::channel();
+        (
+            Self {
+                physical: None,
+                acknowledgements: Some(Mutex::new(receive)),
+            },
+            send,
+        )
     }
     pub fn open(options: Options, layout: &Layout, file: PathBuf) -> Result<Self> {
         if matches!(options.kind, Kind::Simulator) {
@@ -168,6 +186,8 @@ impl Driver {
         worker.write_all(WORKER.as_bytes())?;
         worker.flush()?;
         Ok(Self {
+            #[cfg(test)]
+            acknowledgements: None,
             physical: Some(Physical {
                 partial: matches!(options.kind, Kind::WaveshareV2Partial),
                 vendor,
@@ -244,6 +264,14 @@ impl Driver {
         operation: &Operation,
     ) -> Result<Outcome> {
         let Some(physical) = &self.physical else {
+            #[cfg(test)]
+            if let Some(acknowledgements) = &self.acknowledgements {
+                acknowledgements
+                    .lock()
+                    .unwrap()
+                    .recv_timeout(Duration::from_secs(30))?;
+                return Ok(Outcome { warning: None });
+            }
             std::thread::sleep(Duration::from_millis(180));
             return Ok(Outcome { warning: None });
         };
@@ -496,6 +524,7 @@ print(json.dumps({'ok':True,'sleep_completed':True,'power_released':True,'mode':
         worker.write_all(script.as_bytes()).unwrap();
         worker.flush().unwrap();
         Driver {
+            acknowledgements: None,
             physical: Some(Physical {
                 partial: false,
                 vendor: dir.to_path_buf(),

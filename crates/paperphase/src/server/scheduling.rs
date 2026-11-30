@@ -886,9 +886,16 @@ pub(super) mod tests {
         panic!("refresh state did not arrive");
     }
 
+    fn control_acknowledgements(app: &mut Shared) -> std::sync::mpsc::Sender<()> {
+        let (driver, acknowledge) = crate::display::driver::Driver::controlled_simulator();
+        Arc::get_mut(app).unwrap().driver = Arc::new(driver);
+        acknowledge
+    }
+
     #[tokio::test]
     async fn running_operations_finish_serially_while_pending_saves_are_batched() {
-        let (app, _clock, _dir) = app(scene(), RefreshSettings::default(), empty(), START);
+        let (mut app, _clock, _dir) = app(scene(), RefreshSettings::default(), empty(), START);
+        let acknowledge = control_acknowledgements(&mut app);
         let original = app.workspace.lock().await.png.clone();
         edit(&app, "First running update").await;
         wait_for(&app, |ws| ws.refreshing).await;
@@ -900,14 +907,22 @@ pub(super) mod tests {
             assert_eq!(ws.png, original);
             assert_eq!(ws.displayed_revision, 0);
         }
-        wait_for(&app, |ws| ws.frame_serial == 1).await;
+        acknowledge.send(()).unwrap();
+        wait_for(&app, |ws| {
+            ws.controller
+                .active
+                .as_ref()
+                .is_some_and(|op| op.revision == 3)
+        })
+        .await;
         {
             let ws = app.workspace.lock().await;
             assert_eq!(ws.displayed_revision, 1);
             assert_eq!(ws.saved.revision, 3);
             assert!(ws.pending);
-            assert!(!ws.refreshing);
+            assert!(ws.refreshing);
         }
+        acknowledge.send(()).unwrap();
         settle(&app).await;
         assert_current_pixels(&app).await;
         let ws = app.workspace.lock().await;
@@ -917,13 +932,15 @@ pub(super) mod tests {
 
     #[tokio::test]
     async fn a_running_refresh_finishes_in_quiet_hours_but_no_next_operation_starts() {
-        let (app, clock, _dir) = app(scene(), quiet(), empty(), START + 59);
+        let (mut app, clock, _dir) = app(scene(), quiet(), empty(), START + 59);
+        let acknowledge = control_acknowledgements(&mut app);
         edit(&app, "Started before quiet hours").await;
         wait_for(&app, |ws| ws.refreshing).await;
         clock.store(START + 60, Ordering::SeqCst);
         tick(Arc::clone(&app), false).await.unwrap();
         assert_eq!(app.workspace.lock().await.phase(), "refreshing");
         edit(&app, "Saved during quiet hours").await;
+        acknowledge.send(()).unwrap();
         settle(&app).await;
         {
             let ws = app.workspace.lock().await;
@@ -935,6 +952,7 @@ pub(super) mod tests {
         }
         clock.store(START + 240, Ordering::SeqCst);
         tick(Arc::clone(&app), false).await.unwrap();
+        acknowledge.send(()).unwrap();
         settle(&app).await;
         assert_current_pixels(&app).await;
     }
