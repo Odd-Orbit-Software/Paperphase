@@ -1051,7 +1051,7 @@ function newClock(content: ClockSpec['content']): ClockSpec { return { timezone:
 function renderSettings(parent: HTMLElement) {
   parent.replaceChildren();
   const panel = section('Refresh & quiet hours', parent);
-  if (saved.mode === 'physical') panel.append(node('p', 'render-report', saved.refresh.profile.partial ? 'Small changes can update part of the screen. Updates are at least three minutes apart, with a full refresh after at most three partial updates. The screen sleeps between updates.' : 'This display currently uses full refreshes at least three minutes apart. Changes wait in the queue; the screen sleeps between updates.'));
+  if (saved.mode === 'physical') panel.append(node('p', 'render-report', saved.refresh.profile.partial ? 'Automatic changes wait at least three minutes between updates. Refresh display, startup, and software updates can use the screen as soon as it is ready. A full refresh clears the screen after at most three partial updates.' : 'This display currently uses full refreshes at least three minutes apart. Changes wait in the queue; the screen sleeps between updates.'));
   if (saved.refresh.profile.scheduled_full) {
     const minutes = Math.ceil(Math.max(saved.refresh.profile.min_interval_ms / 1000, Math.min(draftSettings.policy.full_after_secs, saved.refresh.profile.max_full_age_secs)) / 60);
     panel.append(node('p', 'render-report', `Full cleanup becomes due within ${minutes} minutes, even when content stays unchanged. The partial-update count is shared across components. Component settings cannot disable cleanup; quiet hours can postpone it.`));
@@ -1067,7 +1067,7 @@ function renderSettings(parent: HTMLElement) {
   const settings = draftSettings.policy;
   const profile = saved.refresh.profile;
   if (saved.mode === 'physical') policy.append(node('p', 'render-report', 'The values shown include this screen’s enforced limits. You can choose stricter limits.'));
-  policy.append(node('p', 'render-report', `${saved.mode === 'physical' ? 'Display profile limits' : 'Simulator limits'}: at least ${profile.min_interval_ms} ms between completed updates and the next start, at most ${profile.max_partials} partial updates, ${profile.max_full_age_secs} seconds ${profile.scheduled_full ? 'before full cleanup is due' : 'between full updates when content changes'}, and ${profile.max_partial_area_percent}% partial area.`));
+  policy.append(node('p', 'render-report', `${saved.mode === 'physical' ? 'Display profile limits' : 'Simulator limits'}: at least ${profile.min_interval_ms} ms from completion to the next automatic update, at most ${profile.max_partials} partial updates, ${profile.max_full_age_secs} seconds ${profile.scheduled_full ? 'before full cleanup is due' : 'between full updates when content changes'}, and ${profile.max_partial_area_percent}% partial area.`));
   for (const [key, title, min, max] of [['min_interval_ms', 'Minimum refresh interval (ms)', 0, 3600000], ['full_after_partials', 'Full refresh after partial updates', 1, 1000], ['full_after_secs', 'Full refresh interval (seconds)', 1, 604800], ['max_partial_area_percent', 'Largest partial area (%)', 1, 100]] as const) {
     let floor: number = min, ceiling: number = max;
     if (saved.mode === 'physical') {

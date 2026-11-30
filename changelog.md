@@ -9,6 +9,23 @@ Owner accepted the component designer and authorized its commit, merge to
 `main`, and GitHub push. This publication also includes the previously local
 UIUX redesign commit. Foundation version remains `0.1.0`.
 
+### Foundation.7 display refresh timing
+
+Refresh display, physical startup, the Updating notice and the return to saved
+content receive one priority refresh. The qualified partial V2 profile skips
+its normal three-minute timer for those requests. Automatic content retains
+its configured spacing. The driver serializes transfers, waits for BUSY and
+power release, and enforces persisted deadlines after failure, interruption,
+rollback or an upgrade from an older host. Matching pixels consume the request
+without flashing unless the controller needs a recovery or cleanup refresh.
+
+Desktop regression coverage exercises the refresh endpoint, update notices,
+physical-adapter acknowledgements, routine spacing and durable recovery delays.
+The complete foundation harness and editor build passed. The browser suite
+passed its other 55 cases, and all physical-profile cases passed on rerun after
+updating the assertion for the new Device settings text. Physical timing for
+this release awaits installation and observation on the Pi.
+
 ### Foundation.4 display text and bulk updates
 
 Panel text defaults to DejaVu Sans Bold. The renderer measures the selected

@@ -137,8 +137,10 @@ service renders current data rather than replaying intermediate frames.
 Failure retains the last completed image/revision and marks the display baseline
 unknown. Simulator retry delays are 1, 2, 4, 8, 16, then 32 seconds, capped at 32;
 the physical profile applies a 180-second minimum retry floor. Manual
-Refresh display enters the same controller and cannot bypass backoff or interval
-limits. Recovery requires a full refresh even if desired pixels equal the old
+refresh, startup and update transitions request priority for the next eligible
+frame. It survives queue replacement and is consumed on dispatch or an unchanged
+frame. A partial-capable profile skips routine spacing for these requests. All
+profiles retain backoff, single-worker serialization and existing quiet hours. Recovery requires a full refresh even if desired pixels equal the old
 completed image. Success clears the error and failure count.
 
 Fault injection is available only inside Rust tests; the normal simulator
@@ -199,7 +201,7 @@ intervals; cleanup/recovery ignore that soft throttle while retaining hardware
 minimum spacing and retry gates. Quiet hours mark cleanup pending and defer it
 until updates resume, rendering the newest saved layout before the full refresh.
 
-The partial profile keeps its qualified three-partial cap, 180-second spacing,
+The partial profile keeps its qualified three-partial cap, 180-second automatic spacing,
 40% area cap and conservative 30-minute full-age ceiling. These are Paperphase
 policy choices; the vendor does not specify a 15/30-minute maintenance schedule.
 Component controls cannot disable or increase the hardware limits.

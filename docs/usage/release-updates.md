@@ -19,7 +19,7 @@ platform/ABI and all files, then shows **Updating Paperphase** on the e-paper.
 It waits for acknowledgement before stopping. The supervisor backs up private
 state, activates the release, restarts and health-checks the app. This page
 follows read-only supervisor progress while the main app restarts. Keep power
-connected. Display cooldowns can delay the Updating notice and restored content.
+connected. On the partial-refresh V2 profile, the Updating notice and restored content skip the automatic refresh timer. An active transfer, recovery delay or startup health check can still delay the transition.
 
 Explicit updates may show their notice during quiet hours. Normal content after
 health approval follows your saved quiet-hours and display policy. Layouts,

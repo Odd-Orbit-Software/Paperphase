@@ -125,9 +125,13 @@ def main():
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         journal = json.loads(args.journal.read_text())
         before, after = frames(journal, args.region)
-        deadline = journal['not_before']
-        if type(deadline) is not int or deadline < 0 or deadline > time.time() + 300:
-            raise ValueError('Invalid or unexpectedly long persisted cooldown')
+        hard_deadline = journal['not_before']
+        completed_at = journal['completed']['completed_at']
+        if any(type(value) is not int or value < 0 for value in (hard_deadline, completed_at)):
+            raise ValueError('Invalid persisted display timing')
+        deadline = max(hard_deadline, completed_at + 180)
+        if deadline > time.time() + 300:
+            raise ValueError('Unexpectedly long persisted cooldown')
         remaining = max(0, deadline - time.time())
         print(json.dumps({'waiting_seconds': round(remaining)}), file=sys.stderr, flush=True)
         while time.time() < deadline:

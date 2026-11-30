@@ -12,7 +12,7 @@ continues to show the last completed frame until that operation finishes.
 In **Device → Advanced refresh policy**, adjust:
 
 - **Minimum refresh interval (ms)**: minimum wait after a successful update before
-  another starts. The simulator enforces a floor of 250 ms.
+  another automatic update starts. The simulator enforces a floor of 250 ms.
 - **Full refresh after partial updates**: number of successful partial updates
   allowed before the next changed frame requires full refresh; maximum 20 in
   the simulator profile.
@@ -30,7 +30,7 @@ Select a component, open **Style → Display updates**, and use
 promote partial to full for maintenance, area, capability, or recovery reasons.
 
 **Refresh display** reevaluates saved content. Unchanged pixels require no
-operation unless physical cleanup is due, and the button obeys the same interval, retry, and quiet-hours rules.
+operation unless physical cleanup is due, and the button skips routine spacing on partial-capable profiles. Quiet hours and retry delays still apply.
 Fetching is separate and continues during quiet hours. An operation that already
 started finishes before the pause; queued content waits until quiet hours end.
 

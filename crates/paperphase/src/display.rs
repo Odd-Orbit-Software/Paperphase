@@ -80,6 +80,8 @@ pub(crate) struct Controller {
     pub last_full: Instant,
     pub last_completed: Option<Instant>,
     pub retry_at: Option<Instant>,
+    /// A one-shot request from Refresh display, startup, or update maintenance.
+    pub expedite_pending: bool,
     pub failures: u32,
     pub active: Option<Operation>,
     pub completed: Option<Operation>,
@@ -97,6 +99,7 @@ impl Controller {
             last_full: Instant::now(),
             last_completed: None,
             retry_at: None,
+            expedite_pending: false,
             failures: 0,
             active: None,
             completed: None,
@@ -106,7 +109,11 @@ impl Controller {
     }
 
     pub fn ready_at(&self, policy: &RefreshPolicy, now: Instant) -> Instant {
-        let requested = if self.maintenance_reason(policy, now).is_some()
+        if self.expedite_pending && self.profile.partial {
+            return self.retry_at.unwrap_or(now).max(now);
+        }
+        let requested = if self.expedite_pending
+            || self.maintenance_reason(policy, now).is_some()
             || (self.profile.scheduled_full && !self.baseline_known)
         {
             0 // Owner throttling cannot postpone a due screen-health operation.

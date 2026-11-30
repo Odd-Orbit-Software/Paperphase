@@ -150,8 +150,8 @@ The editor's design system and tokens remain unchanged.
 
 Preparing a package does not change the saved layout or completed frame. A
 verified package requests a full Updating presentation through the existing
-worker. It respects physical cooldown/retry limits, serializes after an in-flight
-operation, and retries failure as full recovery. Explicit update maintenance may
+worker. On the qualified partial profile it skips routine spacing for the notice and
+restoration. It waits for active operations and retries failures as full recovery. Explicit update maintenance may
 show its notice during quiet hours; normal output afterward follows saved quiet
 hours. Data/clock/rotation frames cannot overwrite the notice. Save/config writes
 are locked during maintenance; the layout draft must be saved/discarded before

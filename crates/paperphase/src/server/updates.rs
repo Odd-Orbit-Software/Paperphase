@@ -247,7 +247,7 @@ async fn finish(
         let temp=tempfile::tempdir_in(work.config.job_dir(&copy.id)?)?;
         let manifest=package::extract(&path,temp.path(),&target.trusted_keys,&target.repository,selected_tag.as_deref(),&target.target)?;
         agent::validate_payload(&manifest,temp.path())?;
-        copy.manifest=Some(manifest);copy.phase=Phase::WaitingForDisplay;copy.message="Waiting for the Updating screen. Display cooldowns still apply…".into();work.config.save_job(&copy)?;Ok(copy)
+        copy.manifest=Some(manifest);copy.phase=Phase::WaitingForDisplay;copy.message="Waiting for the display to confirm the Updating screen…".into();work.config.save_job(&copy)?;Ok(copy)
     }).await;
     let result = match result {
         Ok(result) => result,
@@ -283,6 +283,7 @@ async fn finish(
         if ws.maintenance.as_deref() == Some(&job.id) {
             ws.maintenance = None;
             ws.maintenance_ack = None;
+            ws.controller.expedite_pending = true;
             ws.pending = true;
             ws.refresh_wake.notify_one();
         }

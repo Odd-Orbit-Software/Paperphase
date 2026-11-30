@@ -123,7 +123,7 @@ pub(super) struct PreparedFrame {
 }
 
 /// An explicit update may show its notice during quiet hours, but never bypasses
-/// physical spacing/retry gates. Normal output resumes only after agent health.
+/// an active transfer or recovery delay. Normal output resumes after agent health.
 pub(super) async fn begin_maintenance(app: Shared, id: &str) -> ApiResult<()> {
     let declared = {
         let mut ws = app.workspace.lock().await;
@@ -160,6 +160,7 @@ pub(super) async fn begin_maintenance(app: Shared, id: &str) -> ApiResult<()> {
         maintenance: Some(id.into()),
     };
     let mut ws = app.workspace.lock().await;
+    ws.controller.expedite_pending = true;
     queue(&app, &mut ws, frame);
     Ok(())
 }
@@ -258,6 +259,7 @@ pub(super) fn queue(app: &Shared, ws: &mut Workspace, mut frame: PreparedFrame) 
         ws.displayed_revision = ws.saved.revision;
         ws.desired = None;
         ws.pending = false;
+        ws.controller.expedite_pending = false;
         ws.last_error = None;
         return;
     }
@@ -307,7 +309,7 @@ async fn drive(app: Shared) {
     // Collect a burst of edits before starting the single simulated operation.
     tokio::time::sleep(Duration::from_millis(180)).await;
     loop {
-        let (frame, operation) = {
+        let (frame, operation, expedited) = {
             let mut ws = app.workspace.lock().await;
             if app.stopping.load(std::sync::atomic::Ordering::SeqCst) {
                 ws.worker_running = false;
@@ -347,6 +349,7 @@ async fn drive(app: Shared) {
                     ws.displayed_revision = frame.revision;
                     ws.completed_layout = frame.layout;
                     ws.pending = false;
+                    ws.controller.expedite_pending = false;
                     ws.last_error = None;
                     ws.worker_running = false;
                     return;
@@ -377,7 +380,11 @@ async fn drive(app: Shared) {
             };
             ws.controller.active = Some(operation.clone());
             ws.refreshing = true;
-            (frame, operation)
+            (
+                frame,
+                operation,
+                std::mem::take(&mut ws.controller.expedite_pending),
+            )
         };
         // Hardware I/O runs outside the workspace lock. Newer desired frames
         // cannot cancel this acknowledged operation or start a second one.
@@ -386,7 +393,7 @@ async fn drive(app: Shared) {
         let sent_layout = frame.layout.clone();
         let sent_operation = operation.clone();
         let result = tokio::task::spawn_blocking(move || {
-            driver.execute(&sent_frame, &sent_layout, &sent_operation)
+            driver.execute(&sent_frame, &sent_layout, &sent_operation, expedited)
         })
         .await;
         let mut ws = app.workspace.lock().await;
@@ -414,6 +421,7 @@ async fn drive(app: Shared) {
         };
         if outcome.is_none() {
             ws.controller.failed(Instant::now());
+            ws.controller.expedite_pending |= expedited;
             ws.last_error = Some(if ws.display_frame_available {"Display update failed; retrying with a full refresh. Last completed frame is shown."}else{"Display update failed; retrying with a full refresh. Screen state is unconfirmed."}.into());
             ws.pending = true;
             if ws.desired.is_none() {
@@ -440,7 +448,7 @@ async fn drive(app: Shared) {
     }
 }
 
-pub(super) async fn tick(app: Shared, force: bool) -> ApiResult<()> {
+pub(super) async fn tick(app: Shared, manual: bool) -> ApiResult<()> {
     if app.stopping.load(std::sync::atomic::Ordering::SeqCst) {
         return Ok(());
     }
@@ -462,6 +470,7 @@ pub(super) async fn tick(app: Shared, force: bool) -> ApiResult<()> {
             {
                 ws.maintenance = None;
                 ws.maintenance_ack = None;
+                ws.controller.expedite_pending = true;
                 ws.pending = true;
             } else {
                 return Ok(());
@@ -485,12 +494,14 @@ pub(super) async fn tick(app: Shared, force: bool) -> ApiResult<()> {
             ws.refresh_wake.notify_one();
         }
         if ws.quiet {
-            ws.pending |= force || due || rotation_due || maintenance || backwards || ws.refreshing;
+            ws.controller.expedite_pending |= manual;
+            ws.pending |=
+                manual || due || rotation_due || maintenance || backwards || ws.refreshing;
             ws.desired = None;
             ws.refresh_wake.notify_one();
             return Ok(());
         }
-        if !force
+        if !manual
             && !was_quiet
             && !backwards
             && (ws.worker_running || (!due && !rotation_due && !maintenance && !ws.pending))
@@ -507,6 +518,11 @@ pub(super) async fn tick(app: Shared, force: bool) -> ApiResult<()> {
     )
     .await;
     let mut ws = app.workspace.lock().await;
+    if manual {
+        ws.controller.expedite_pending = true;
+        ws.pending = true;
+        ws.refresh_wake.notify_one();
+    }
     if ws.saved.revision != saved.revision {
         return Ok(());
     }
@@ -722,6 +738,35 @@ pub(super) mod tests {
             crate::display::Reason::UnknownBaseline
         );
         assert_eq!(ws.saved.revision, 0);
+    }
+
+    #[tokio::test]
+    async fn manual_refresh_wakes_a_throttled_worker_once() {
+        let (app, _, _dir) = app(scene(), RefreshSettings::default(), empty(), START);
+        {
+            let mut ws = app.workspace.lock().await;
+            ws.controller.profile.min_interval_ms = 180_000;
+            ws.controller.last_completed = Some(Instant::now());
+        }
+        edit(&app, "First change").await;
+        wait_for(&app, |ws| ws.worker_running).await;
+        let _ = super::super::refresh(State(Arc::clone(&app)))
+            .await
+            .unwrap();
+        wait_for(&app, |ws| ws.frame_serial == 1).await;
+        let _ = super::super::refresh(State(Arc::clone(&app)))
+            .await
+            .unwrap();
+        edit(&app, "Second change").await;
+        let ws = app.workspace.lock().await;
+        assert!(ws.pending);
+        assert!(!ws.controller.expedite_pending);
+        assert!(
+            ws.controller
+                .ready_at(&ws.saved.refresh_settings.policy, Instant::now())
+                > Instant::now() + Duration::from_secs(170)
+        );
+        assert_eq!(ws.frame_serial, 1);
     }
 
     #[tokio::test]
@@ -1171,7 +1216,12 @@ pub(super) mod tests {
     async fn updating_notice_is_acknowledged_without_changing_the_saved_layout_or_rotation_dwell() {
         let (app, clock, _dir) = app(rotating_scene(), quiet(), empty(), START + 60);
         let original = serde_json::to_value(&app.workspace.lock().await.saved).unwrap();
-        app.workspace.lock().await.rotations.age_for_test(301);
+        {
+            let mut ws = app.workspace.lock().await;
+            ws.rotations.age_for_test(301);
+            ws.controller.profile.min_interval_ms = 180_000;
+            ws.controller.last_completed = Some(Instant::now());
+        }
         begin_maintenance(Arc::clone(&app), "updater-test")
             .await
             .unwrap();

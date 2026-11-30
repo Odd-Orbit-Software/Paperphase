@@ -61,8 +61,12 @@ condition. The previous persisted record remains conservative for restart.
 On restart the hardware baseline is unknown. A valid receipt supplies a labelled
 last-completed reference image, not a claim of optical readback. With no receipt,
 `display_frame_available` is false and the editor hides the unconfirmed image.
-The controller honours the journal deadline, then requires a successful full
-refresh. `/api/state` distinguishes physical/simulated mode, image availability,
+Startup requires a successful full refresh. On the qualified partial profile a
+successful transfer clears the journal’s hard deadline. Routine operations also
+check the last receipt’s completion time plus 180 seconds. A manual refresh,
+startup, an Updating notice or the return to normal content can proceed as soon
+as the worker is free. Failed or interrupted transfers, rollback, and older hosts
+leave a hard deadline that applies to every request. `/api/state` distinguishes physical/simulated mode, image availability,
 recovery warnings, pending work and completed operations.
 
 SIGINT and SIGTERM stop new work and wake waiting workers. An active bounded
@@ -148,7 +152,7 @@ owner confirmed the slower 15-second observation sequence: reversal, clearing,
 re-addition and unchanged outside content.
 
 `--display waveshare-v2-partial` connects that path to the shared controller.
-It keeps the 180-second minimum and retry floor, allows at most three partials,
+It uses a 180-second automatic interval and retry floor, allows at most three partials,
 and promotes changes above 40% of the display or older than 30 minutes to full.
 Saved policies can be stricter. Startup, failure and unknown baseline always
 require full recovery. Each partial invocation validates the previous/desired

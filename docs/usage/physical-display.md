@@ -51,13 +51,12 @@ sudo systemctl restart paperphase
 
 Use `http://192.168.1.53:8080` on the current test LAN, or the Pi's actual address.
 **Save to display** queues an update. Preview and editing do not write to the
-screen. **Refresh display** obeys quiet hours, timing and retry limits; it is not a
-way to force rapid flashing. The screen sleeps and keeps its image between updates.
+screen. **Refresh display** checks the latest saved pixels. On the qualified partial profile
+it skips the automatic interval. Quiet hours and recovery delays still apply. The screen sleeps and keeps its image between updates.
 
 Before the first successful operation, the editor says it is waiting for a screen
 update. After restart it may show the last completed reference with an unconfirmed
-state until full recovery succeeds. The three-minute cooldown also survives a
-restart. If hardware output fails, check power/wiring/service logs; the last
+state until full recovery succeeds. Recovery deadlines survive a restart, including outstanding cooldowns from an older host. If hardware output fails, check power/wiring/service logs; the last
 completed reference remains available and the controller retries conservatively.
 If a recovery-record warning appears after success, check free storage and write
 permissions. Do not run the standalone smoke tool while the service owns the screen.
@@ -102,7 +101,7 @@ These short gaps are a qualification workload, not an approved production cadenc
 ## Opt-in partial updates on the confirmed panel
 
 Use `--display waveshare-v2-partial` instead of `--display waveshare-v2` to allow
-small aligned changes to update part of the screen. All updates remain at least
+small aligned changes to update part of the screen. Automatic updates run at least
 three minutes apart, with at most three partials before full maintenance. Large
 changes (over 40% of the screen), startup and failure recovery use full refresh.
 The hard maintenance age is 30 minutes, including unchanged content. The screen sleeps
@@ -128,7 +127,7 @@ full cleanup even if no new data arrives. The partial profile also schedules
 full cleanup within the effective full interval (at most 30 minutes), including
 static content. A full acknowledgement resets both age and count. The full-only
 profile similarly schedules its configured full-age cleanup. Quiet hours defer
-cleanup until updates resume, and the hardware's minimum spacing always applies.
+cleanup until updates resume, and automatic cleanup observes the profile interval.
 
 Device shows effective, enforced limits rather than an unsupported request such
 as ten partials on a three-partial profile. You can choose stricter values. The

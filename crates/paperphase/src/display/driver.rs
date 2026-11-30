@@ -55,6 +55,22 @@ struct Journal {
     not_before: u64,
     completed: Option<Completed>,
 }
+impl Journal {
+    fn earliest_start(&self, expedited: bool) -> u64 {
+        // not_before is a hard recovery deadline, including any deadline left
+        // by an older host. Successful qualified transfers clear it. Ordinary
+        // work still observes the interval recorded by the completion receipt.
+        if expedited {
+            return self.not_before;
+        }
+        let routine = self
+            .completed
+            .as_ref()
+            .map_or(0, |receipt| receipt.completed_at.saturating_add(INTERVAL));
+        self.not_before.max(routine)
+    }
+}
+
 struct Physical {
     partial: bool,
     vendor: PathBuf,
@@ -247,13 +263,17 @@ impl Driver {
             })
             .transpose()
     }
-    pub fn restart_wait(&self) -> Duration {
+    pub fn restart_wait(&self, expedited: bool) -> Duration {
         self.physical.as_ref().map_or(Duration::ZERO, |physical| {
             physical
                 .journal
                 .lock()
                 .map_or(Duration::from_secs(INTERVAL), |journal| {
-                    Duration::from_secs(journal.not_before.saturating_sub(unix_now()))
+                    Duration::from_secs(
+                        journal
+                            .earliest_start(expedited && physical.partial)
+                            .saturating_sub(unix_now()),
+                    )
                 })
         })
     }
@@ -262,6 +282,7 @@ impl Driver {
         frame: &Frame,
         layout: &Layout,
         operation: &Operation,
+        expedited: bool,
     ) -> Result<Outcome> {
         let Some(physical) = &self.physical else {
             #[cfg(test)]
@@ -284,7 +305,7 @@ impl Driver {
             .lock()
             .map_err(|_| anyhow::anyhow!("display journal lock poisoned"))?;
         ensure!(
-            unix_now() >= journal.not_before,
+            unix_now() >= journal.earliest_start(expedited && physical.partial),
             "physical refresh interval has not elapsed"
         );
         // Commit a conservative restart deadline BEFORE energising the panel.
@@ -294,14 +315,18 @@ impl Driver {
             .context("saving display attempt before hardware access")?;
         *journal = attempt;
         let result = physical.transfer(frame, operation, journal.completed.as_ref());
-        journal.not_before = unix_now().saturating_add(INTERVAL);
+        let finished = unix_now();
+        let deadline = finished.saturating_add(INTERVAL);
         if result.is_ok() {
+            journal.not_before = if physical.partial { 0 } else { deadline };
             journal.completed = Some(Completed {
                 revision: operation.revision,
                 layout: layout.clone(),
                 bits: STANDARD.encode(frame.bits()),
-                completed_at: unix_now(),
+                completed_at: finished,
             });
+        } else {
+            journal.not_before = deadline;
         }
         let stored = crate::server::persist(&physical.file, &*journal);
         result?;
@@ -545,21 +570,23 @@ print(json.dumps({'ok':True,'sleep_completed':True,'power_released':True,'mode':
         let driver = driver(dir.path(), ACK);
         let scene = scene("Physical output");
         let frame = pixels(&scene);
-        driver.execute(&frame, &scene, &operation()).unwrap();
+        driver.execute(&frame, &scene, &operation(), false).unwrap();
         let restored = driver.restore().unwrap().unwrap();
         assert_eq!(restored.frame, frame);
         assert_eq!(restored.revision, 7);
         let physical = driver.physical.as_ref().unwrap();
         let persisted: Journal = crate::simulator::read_json(&physical.file).unwrap();
         assert!(persisted.not_before >= unix_now() + 178);
-        assert!(driver.restart_wait() >= Duration::from_secs(178));
+        assert!(driver.restart_wait(false) >= Duration::from_secs(178));
         assert!(
             driver
-                .execute(&frame, &scene, &operation())
+                .execute(&frame, &scene, &operation(), false)
                 .unwrap_err()
                 .to_string()
                 .contains("interval")
         );
+        assert!(driver.restart_wait(true) >= Duration::from_secs(178));
+        assert!(driver.execute(&frame, &scene, &operation(), true).is_err());
         let encoded = STANDARD.decode(&persisted.completed.unwrap().bits).unwrap();
         assert_eq!(encoded, frame.bits());
     }
@@ -569,9 +596,13 @@ print(json.dumps({'ok':True,'sleep_completed':True,'power_released':True,'mode':
         let mut driver = driver(dir.path(), ACK);
         let scene = scene("Before failure");
         let frame = pixels(&scene);
-        driver.execute(&frame, &scene, &operation()).unwrap();
+        driver.execute(&frame, &scene, &operation(), false).unwrap();
         let physical = driver.physical.as_mut().unwrap();
-        physical.journal.lock().unwrap().not_before = 0;
+        {
+            let mut journal = physical.journal.lock().unwrap();
+            journal.not_before = 0;
+            journal.completed.as_mut().unwrap().completed_at -= INTERVAL;
+        }
         physical.worker.as_file_mut().set_len(0).unwrap();
         physical.worker.seek(SeekFrom::Start(0)).unwrap();
         physical
@@ -583,7 +614,7 @@ print(json.dumps({'ok':True,'sleep_completed':True,'power_released':True,'mode':
         physical.worker.flush().unwrap();
         assert!(
             driver
-                .execute(&pixels(&scene), &scene, &operation())
+                .execute(&pixels(&scene), &scene, &operation(), false)
                 .is_err()
         );
         assert_eq!(driver.restore().unwrap().unwrap().frame, frame);
@@ -593,6 +624,27 @@ print(json.dumps({'ok':True,'sleep_completed':True,'power_released':True,'mode':
         assert!(persisted.not_before >= unix_now() + 178);
     }
     #[test]
+    fn qualified_explicit_refresh_respects_durable_recovery_but_skips_routine_spacing() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut driver = driver(dir.path(), ACK);
+        driver.physical.as_mut().unwrap().partial = true;
+        let scene = scene("Startup");
+        let frame = pixels(&scene);
+        driver.execute(&frame, &scene, &operation(), true).unwrap();
+        let physical = driver.physical.as_ref().unwrap();
+        let persisted: Journal = crate::simulator::read_json(&physical.file).unwrap();
+        assert_eq!(persisted.earliest_start(true), 0);
+        assert!(persisted.earliest_start(false) >= unix_now() + 178);
+        assert!(driver.execute(&frame, &scene, &operation(), false).is_err());
+        driver.execute(&frame, &scene, &operation(), true).unwrap();
+
+        // Old hosts, interrupted transfers and rollback all leave a hard deadline.
+        physical.journal.lock().unwrap().not_before = unix_now() + INTERVAL;
+        assert!(driver.restart_wait(true) >= Duration::from_secs(178));
+        assert!(driver.execute(&frame, &scene, &operation(), true).is_err());
+    }
+
+    #[test]
     fn failed_attempt_storage_prevents_hardware_access() {
         let dir = tempfile::tempdir().unwrap();
         let driver = driver(dir.path(), ACK);
@@ -600,7 +652,7 @@ print(json.dumps({'ok':True,'sleep_completed':True,'power_released':True,'mode':
         let scene = scene("Never sent");
         assert!(
             driver
-                .execute(&pixels(&scene), &scene, &operation())
+                .execute(&pixels(&scene), &scene, &operation(), false)
                 .is_err()
         );
         assert!(!dir.path().join("called").exists());
@@ -616,7 +668,7 @@ print(json.dumps({'ok':True,'sleep_completed':True,'power_released':True,'mode':
         let scene = scene("Must match");
         assert!(
             driver
-                .execute(&pixels(&scene), &scene, &operation())
+                .execute(&pixels(&scene), &scene, &operation(), false)
                 .is_err()
         );
         assert!(driver.restore().unwrap().is_none());
@@ -628,7 +680,7 @@ print(json.dumps({'ok':True,'sleep_completed':True,'power_released':True,'mode':
         let driver = driver(dir.path(), &script);
         let scene = scene("Physically completed");
         let frame = pixels(&scene);
-        let outcome = driver.execute(&frame, &scene, &operation()).unwrap();
+        let outcome = driver.execute(&frame, &scene, &operation(), false).unwrap();
         assert!(outcome.warning.is_some());
         assert_eq!(driver.restore().unwrap().unwrap().frame, frame);
     }
@@ -681,10 +733,14 @@ print(json.dumps({'ok':True,'sleep_completed':True,'power_released':True,'mode':
         let mut driver = driver(dir, ACK);
         let old = scene("Before");
         let before = pixels(&old);
-        driver.execute(&before, &old, &operation()).unwrap();
+        driver.execute(&before, &old, &operation(), false).unwrap();
         let physical = driver.physical.as_mut().unwrap();
         physical.partial = true;
-        physical.journal.lock().unwrap().not_before = 0;
+        {
+            let mut journal = physical.journal.lock().unwrap();
+            journal.not_before = 0;
+            journal.completed.as_mut().unwrap().completed_at -= INTERVAL;
+        }
         physical.worker.as_file_mut().set_len(0).unwrap();
         physical.worker.seek(SeekFrom::Start(0)).unwrap();
         physical.worker.write_all(script.as_bytes()).unwrap();
@@ -713,11 +769,13 @@ print(json.dumps({'ok':True,'sleep_completed':True,'power_released':True,'mode':
     fn partial_dispatch_acknowledges_both_frames_and_exact_region_before_publishing() {
         let dir = tempfile::tempdir().unwrap();
         let (driver, layout, _, desired, operation) = prepare_partial(dir.path(), PARTIAL_ACK);
-        driver.execute(&desired, &layout, &operation).unwrap();
+        driver
+            .execute(&desired, &layout, &operation, false)
+            .unwrap();
         let restored = driver.restore().unwrap().unwrap();
         assert_eq!(restored.frame, desired);
         assert_eq!(restored.revision, 8);
-        assert!(driver.restart_wait() >= Duration::from_secs(178));
+        assert!(driver.restart_wait(false) >= Duration::from_secs(178));
         let profile = driver.profile();
         assert!(profile.partial);
         assert_eq!(profile.max_partials, 3);
@@ -735,8 +793,13 @@ print(json.dumps({'ok':True,'sleep_completed':True,'power_released':True,'mode':
             let dir = tempfile::tempdir().unwrap();
             let (driver, layout, before, desired, operation) =
                 prepare_partial(dir.path(), &PARTIAL_ACK.replace(original, wrong));
-            assert!(driver.execute(&desired, &layout, &operation).is_err());
+            assert!(
+                driver
+                    .execute(&desired, &layout, &operation, false)
+                    .is_err()
+            );
             assert_eq!(driver.restore().unwrap().unwrap().frame, before);
+            assert!(driver.restart_wait(true) >= Duration::from_secs(178));
         }
     }
 }

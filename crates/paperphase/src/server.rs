@@ -419,8 +419,9 @@ pub fn run(
             workspace.rotations = rotation::Runtime::default();
             workspace.controller.profile = driver.profile();
             workspace.controller.baseline_known = false;
+            workspace.controller.expedite_pending = true;
             workspace.controller.retry_at =
-                Some(tokio::time::Instant::now() + driver.restart_wait());
+                Some(tokio::time::Instant::now() + driver.restart_wait(true));
             workspace.pending = true;
             if let Some(completed) = driver.restore()? {
                 workspace.displayed_revision = completed.revision;
