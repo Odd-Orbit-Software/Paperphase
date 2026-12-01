@@ -173,9 +173,27 @@ executable is unavailable, leave the retained files in place and recover using
 the known-good bootstrap binary/unit and private-state backup. Do not delete a
 backup while its transaction needs recovery.
 
-This foundation build retains completed transaction records, backups and release
-slots; automatic retention cleanup is not implemented yet. Check available disk
-space when maintaining the installation. Retained recovery files are private.
+### Review storage before removing old updates
+
+On Linux, Update all checks free space for the downloads, a private-data backup
+for each target and one rollback copy. Extracted slots and filesystem overhead
+can require more space. The reported requirement is a lower bound.
+
+To inspect old updates, stop the managed service and run the installed supervisor
+as its service account. Set `INSTALLATION` to the absolute path of the installation
+JSON file used in the service unit. Use the supervisor executable from that unit.
+
+```sh
+paperphase-update-agent prune --installation "$INSTALLATION"
+```
+
+The preview lists eligible paths and their sizes in bytes. Run the same command
+with `--apply` to remove those artifacts. Start the managed service again when
+you finish. Cleanup requires a healthy current transaction with a complete
+rollback backup. It keeps the installed slots, the current rollback point,
+transaction records and failed jobs. Older successful jobs can have their
+packages, obsolete slots and private backups removed. If cleanup stops partway
+through, run the preview again before applying the remaining changes.
 
 ## Publish a Pi update with GitHub Actions
 

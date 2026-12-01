@@ -31,6 +31,13 @@ enum Action {
         #[arg(long)]
         installation: PathBuf,
     },
+    /// Preview superseded healthy update artifacts, or remove them with --apply.
+    Prune {
+        #[arg(long)]
+        installation: PathBuf,
+        #[arg(long)]
+        apply: bool,
+    },
     /// Restore the previous release/data while the managed service is stopped.
     Recover {
         #[arg(long)]
@@ -118,6 +125,26 @@ fn main() -> Result<()> {
                 });
             });
             agent::run(&installation, stopping)
+        }
+        Action::Prune {
+            installation,
+            apply,
+        } => {
+            let config = store::Installation::load(&installation)?;
+            let files = paperphase::update::storage::prune(&config, apply)?;
+            let total: u64 = files.iter().map(|(_, size)| size).sum();
+            for (path, size) in files {
+                println!("{size} bytes  {}", path.display());
+            }
+            println!(
+                "{total} logical bytes {}",
+                if apply {
+                    "removed"
+                } else {
+                    "eligible for removal"
+                }
+            );
+            Ok(())
         }
         Action::Recover { installation } => agent::recover(&installation),
         Action::Status { installation } => {

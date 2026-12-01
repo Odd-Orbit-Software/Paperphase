@@ -31,15 +31,25 @@ fn process_stamp(pid: u32) -> Option<String> {
     }
     fields.get(19).map(|s| s.to_string())
 }
-fn reap_orphan(config: &Installation) -> Result<()> {
+fn recorded_child(config: &Installation) -> Result<Option<Process>> {
     let path = config.root.join("child.json");
-    if !path.exists() {
-        return Ok(());
+    if !path.try_exists()? {
+        return Ok(None);
     }
-    let process: Process = store::read(&path)?;
-    if process.pid != std::process::id()
-        && process_stamp(process.pid).as_ref() == Some(&process.stamp)
-    {
+    let child: Process = store::read(&path)?;
+    Ok(
+        (child.pid != std::process::id()
+            && process_stamp(child.pid).as_ref() == Some(&child.stamp))
+        .then_some(child),
+    )
+}
+
+pub(super) fn child_running(config: &Installation) -> Result<bool> {
+    Ok(recorded_child(config)?.is_some())
+}
+
+fn reap_orphan(config: &Installation) -> Result<()> {
+    if let Some(process) = recorded_child(config)? {
         let _ = Command::new("kill")
             .args(["-TERM", &process.pid.to_string()])
             .status();

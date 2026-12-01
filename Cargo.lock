@@ -1261,6 +1261,7 @@ dependencies = [
  "paperphase-runtime",
  "reqwest",
  "ring",
+ "rustix",
  "rustls",
  "semver",
  "serde",

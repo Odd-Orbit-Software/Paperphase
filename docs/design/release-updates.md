@@ -175,8 +175,12 @@ then replaces the active data folder. Physical journals retain a conservative
 cooldown before recovery output. Interrupted phases recover from durable records
 on supervisor restart. Failed rollback reports `recovery_required`, retaining
 backup/previous records for explicit SSH recovery while the service is stopped.
-Completed jobs/backups/slots are retained; automatic storage retention remains
-future foundation work.
+The supervisor keeps the previous slot after a healthy plugin replacement or
+uninstall so SSH recovery can still load it. Offline cleanup takes the supervisor
+lock and checks the current healthy transaction and its rollback slots. A preview
+lists artifacts from older healthy generations. Applying it leaves installed slots,
+the rollback point, transaction records and failed jobs available. The retained
+job records allow another cleanup attempt after a partial removal.
 
 The read-only supervisor endpoint survives main-app replacement. It exposes only
 public transaction progress and limits browser CORS reads to the same hostname

@@ -197,9 +197,10 @@ impl Managed {
             .unwrap();
         assert_eq!(response.status(), 202, "{}", response.text().unwrap());
     }
-}
-impl Drop for Managed {
-    fn drop(&mut self) {
+    fn stop(&mut self) {
+        if self.process.try_wait().unwrap().is_some() {
+            return;
+        }
         let _ = Command::new("kill")
             .args(["-TERM", &self.process.id().to_string()])
             .status();
@@ -209,6 +210,12 @@ impl Drop for Managed {
         }
         let _ = self.process.kill();
         let _ = self.process.wait();
+    }
+}
+
+impl Drop for Managed {
+    fn drop(&mut self) {
+        self.stop();
     }
 }
 
@@ -507,7 +514,7 @@ fn installed_plugin_updates_keep_host_grants_and_cached_data_then_run_the_new_wa
 #[test]
 fn third_party_install_pins_contract_across_updates_and_uninstall() {
     use paperphase::update::plugins::{Change, Contract, PluginRecord};
-    let managed = Managed::start();
+    let mut managed = Managed::start();
     let config = managed.installation();
     let directory = managed.directory.path().join("external");
     fs::create_dir(&directory).unwrap();
@@ -623,6 +630,40 @@ fn third_party_install_pins_contract_across_updates_and_uninstall() {
     let previous = config.job().unwrap().unwrap().previous.unwrap();
     let effective = config.effective(&previous).unwrap();
     effective.check_slot(id, &previous.slots[id]).unwrap();
+
+    let prune = |apply| paperphase::update::storage::prune(&config, apply);
+    assert!(
+        prune(false).is_err(),
+        "the running supervisor owns retention"
+    );
+    managed.stop();
+    let preview = prune(false).unwrap();
+    let retired = config.root.join("slots").join(&job.id);
+    let package = config.job_dir(&job.id).unwrap().join("package.ppkg");
+    let retired_backup = config.root.join("backups").join(&job.id);
+    for expected in [&retired, &package, &retired_backup] {
+        assert!(preview.iter().any(|(path, _)| path == expected) && expected.exists());
+    }
+    #[cfg(unix)]
+    {
+        let link = retired_backup.join("outside-link");
+        std::os::unix::fs::symlink(&config.data_dir, &link).unwrap();
+        assert!(prune(true).is_err());
+        assert!(package.is_file() && retired.is_dir());
+        fs::remove_file(link).unwrap();
+    }
+    // A previous cleanup stopped after its first removal.
+    fs::remove_file(package).unwrap();
+    prune(true).unwrap();
+    assert!(!retired.exists() && !retired_backup.exists());
+    assert!(prune(true).unwrap().is_empty());
+    agent::recover(&managed.config).unwrap();
+    let restored = config.active().unwrap();
+    config
+        .effective(&restored)
+        .unwrap()
+        .check_slot(id, &restored.slots[id])
+        .unwrap();
 }
 
 #[test]

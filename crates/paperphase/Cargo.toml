@@ -33,6 +33,9 @@ url.workspace = true
 chrono.workspace = true
 chrono-tz.workspace = true
 
+[target.'cfg(target_os = "linux")'.dependencies]
+rustix = { version = "1", features = ["fs"] }
+
 [dev-dependencies]
 wat.workspace = true
 reqwest = { workspace = true, features = ["json"] }

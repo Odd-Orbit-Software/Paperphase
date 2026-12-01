@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Check update space and prune superseded jobs
+
+Update all checks space for known downloads, backups and recovery on Linux. Offline prune previews older successful artifacts and requires --apply to remove them. Tests cover low space, an interrupted cleanup, active and previous slot protection, unexpected links and subsequent recovery.
+
 ### Keep the plugin slot needed for recovery
 
 A successful plugin replacement or uninstall retains the previous Wasm slot. The supervisor integration test validates its manifest and files after uninstall.

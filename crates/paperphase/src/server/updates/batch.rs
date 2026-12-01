@@ -112,6 +112,7 @@ fn plan(
         bail!("Could not check {}: {message}", config.targets[&id].label);
     }
     let mut items = Vec::new();
+    let mut downloads = 0u64;
     for (id, target) in &config.targets {
         let list = releases
             .targets
@@ -127,11 +128,15 @@ fn plan(
                 "A trusted publisher is needed for {}.",
                 target.label
             );
+            downloads += candidate.asset.bytes;
             items.push(Item {
                 target: id.clone(),
                 tag: candidate.tag.clone(),
             });
         }
+    }
+    if !items.is_empty() {
+        paperphase::update::storage::check_batch(config, downloads, items.len())?;
     }
     // Even an application using an older update protocol can take the last slot.
     items.sort_by_key(|item| item.target == "application");
