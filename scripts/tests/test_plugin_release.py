@@ -32,3 +32,40 @@ class PluginReleaseTests(unittest.TestCase):
         tag = 'v0.1.0-foundation.3'
         self.assertIsNone(release_plugin(tag, '0.1.0', {}))
         self.assertEqual(package_version(tag, None, 'paperphase', ['calendar.google=a.wasm']), '0.1.0')
+
+    def test_stable_host_tag_matches_the_workspace(self):
+        self.assertIsNone(release_plugin('v1.0.0', '1.0.0', {}))
+        self.assertEqual(package_version('v1.0.0', None, 'paperphase', []), '1.0.0')
+        with self.assertRaises(SystemExit):
+            release_plugin('v1.1.0', '1.0.0', {})
+        with self.assertRaises(ValueError):
+            package_version('v1.0.0', '0.1.0', 'paperphase', [])
+
+    def test_bootstrap_registration_matches_the_packaged_modules(self):
+        import json
+        import tarfile
+        import tempfile
+        from types import SimpleNamespace
+
+        assembler = runpy.run_path(str(SCRIPTS / 'assemble-pi-release.py'))
+        root = SCRIPTS.parent
+        plugins = {key: assembler['cargo_package'](root / folder)
+                   for key, folder in assembler['PLUGINS'].items()}
+        with tempfile.TemporaryDirectory() as temp:
+            work = Path(temp)
+            output = work / 'output'
+            output.mkdir()
+            (output / 'BUILD.json').write_text('{}')
+            for name in ['paperphase', 'paperphase-update-agent']:
+                (work / name).write_bytes(b'test binary')
+            for meta in plugins.values():
+                (work / (meta['name'].replace('-', '_') + '.wasm')).write_bytes(b'test guest')
+            assembler['write_bootstrap'](SimpleNamespace(bins=work, wasm=work), output, plugins)
+            with tarfile.open(next(output.glob('*.tar.gz'))) as archive:
+                bindings = json.load(archive.extractfile('paperphase/plugins/bindings.json'))['bindings']
+                self.assertEqual({entry['connector_id'] for entry in bindings}, set(plugins))
+                for entry in bindings:
+                    self.assertIn('paperphase/plugins/' + entry['wasm'], archive.getnames())
+                    if 'icon_manifest' in entry:
+                        self.assertIn('paperphase/plugins/' + entry['icon_manifest'], archive.getnames())
+                self.assertIn('Required Notice: Copyright', archive.extractfile('paperphase/LICENCE.md').read().decode())

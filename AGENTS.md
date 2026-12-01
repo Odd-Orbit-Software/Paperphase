@@ -2,11 +2,10 @@
 
 - Use short, descriptive commit subjects. Put detailed change descriptions and
   relevant verification in `changelog.md`.
-- The current version is `0.1.0`; the earliest stable stage has not been reached.
-  Keep this version during the experimental foundation work. Once the earliest
-  stable stage is reached and recorded, increment the minor version on every
-  commit, including documentation-only commits. Keep `Cargo.toml`, workspace
-  package versions in `Cargo.lock`, and changelog version information consistent.
+- Version 1.0.0 marks the first stable stage. Increment the host minor version
+  on every subsequent commit, including documentation-only commits. Keep Cargo.toml,
+  workspace package versions in Cargo.lock and changelog version information consistent.
+  Official plugins have independent versions.
 - Keep agreed plans in `docs/planning`. Document implemented features in
   `docs/design`, with concise explanations of data structures, algorithms, and
   diagrams or actual screenshots where useful. Put operator instructions in

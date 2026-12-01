@@ -1,0 +1,7 @@
+.wy-side-nav-search, .wy-nav-top { background: #294d3f; }
+.wy-side-nav-search a img.logo { width: 3rem; max-height: 3rem; padding: 0; }
+.wy-menu-vertical header, .wy-menu-vertical p.caption { color: #a4d5bb; }
+.wy-nav-content { max-width: 62rem; }
+.rst-content img { max-width: 100%; height: auto; }
+.rst-content pre { overflow-x: auto; }
+.rst-content .section img { margin: .4rem 0 1rem; }

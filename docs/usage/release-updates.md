@@ -1,10 +1,9 @@
 # Update Paperphase and plugins
 
-Open **Device → Updates → Check for updates**. Select a release, read its notes,
-then choose **Update** and confirm **Update and restart**. Save/discard your
-layout draft first, including changes in other open tabs. Updates are manual;
-checking does not install anything. Experimental pre-releases are excluded
-unless enabled under **Advanced update options**.
+1. Save or discard layout changes in each open editor tab.
+2. Open **Device → Updates**. For foundation builds, enable experimental releases under **Advanced update options**.
+3. Choose **Check for updates**. Select a release and read its notes.
+4. Choose **Update**. Confirm **Update and restart** to begin installation.
 
 From foundation.4, **Device → Updates → Update all** checks every registered
 plugin and the application on your selected release channel. Enable experimental
@@ -26,16 +25,16 @@ health approval follows your saved quiet-hours and display policy. Layouts,
 connections, Google credentials, reusable designs, cached data and provider-rate
 state are preserved. Updating a plugin keeps the host's source/auth/reference
 grants and does not reset its polling cooldown. Failed verification leaves the
-installed version untouched; failed startup triggers rollback with compatible
+installed version untouched. Failed startup triggers rollback with compatible
 saved data. If rollback fails, use the recovery steps below.
 
 Advanced controls also accept a specific release page from the configured GitHub
 repository, or a downloaded signed `.ppkg` file. Select the matching installed
 software first. Packages cannot run arbitrary install scripts, change host
 permissions or import a publisher's native Wasm cache. This first updater keeps
-state schema 1, updater protocol 1 and `paperphase_v0`; incompatible migrations
+state schema 1, updater protocol 1 and `paperphase_v0`. Incompatible migrations
 are rejected. Native Linux GNU aarch64 and x86_64 builds require a compatible
-loader; the capability preflight rejects an executable that cannot run here.
+loader. The capability preflight rejects an executable that cannot run here.
 
 ## Install or uninstall a plugin
 
@@ -52,43 +51,49 @@ Confirm to remove the runtime binding and updater target. Saved source settings
 plugins. Choose **Reinstall** to browse the original repository and restore
 access to those sources.
 
-### Upgrade an existing supervisor for foundation.15
+### Upgrade an existing supervisor for 1.0.0
 
-Install the **foundation.15 host** through **Device → Updates** first. Wait
-for the update to finish and reload the editor. Use SSH on the Pi to install the supervisor that serves the HTML recovery guide while the editor is offline. The following example uses `/opt/paperphase`. Set `install_dir` to your existing ARM64 installation directory. Wait until the updater is idle. These commands replace the bootstrap supervisor. Fresh installations from the foundation.15 bootstrap already include it.
+Install **1.0.0** through **Device → Updates**. Wait for the update to finish and reload the editor.
+To read the HTML recovery guide while the editor is offline, upgrade the supervisor over SSH.
+Run these commands **on the Pi** while the updater is idle.
+Set `install_dir` to the directory that contains your `installation.json`. The example uses `/opt/paperphase`.
+To find that directory, run `systemctl cat paperphase.service` and read the `--installation` argument.
+Fresh installations from the 1.0.0 bootstrap already include this supervisor.
 
 ```sh
 set -eu
 install_dir=/opt/paperphase
 work=$(mktemp -d)
 cd "$work"
-release=https://github.com/Odd-Orbit-Software/Paperphase/releases/download/v0.1.0-foundation.15
+release=https://github.com/Odd-Orbit-Software/Paperphase/releases/download/v0.1.0-1.0.0
 archive=paperphase-bootstrap-aarch64-unknown-linux-gnu.tar.gz
 curl -fL --retry 3 -O "$release/$archive"
 curl -fL --retry 3 -O "$release/SHA256SUMS"
 grep -F "  $archive" SHA256SUMS | sha256sum --check
 tar -xzf "$archive" paperphase/bootstrap/paperphase-update-agent
 agent="$install_dir/bootstrap/paperphase-update-agent"
-sudo install -m 0755 paperphase/bootstrap/paperphase-update-agent "$agent.foundation15-new"
-sudo cp -p --no-clobber "$agent" "$agent.before-foundation15"
+sudo install -m 0755 paperphase/bootstrap/paperphase-update-agent "$agent.v1-new"
+sudo cp -p --no-clobber "$agent" "$agent.before-v1"
 sudo systemctl stop paperphase.service
-sudo mv -f "$agent.foundation15-new" "$agent"
+sudo mv -f "$agent.v1-new" "$agent"
 sudo systemctl start paperphase.service
 systemctl is-active paperphase.service
 ```
 
-Open **Device → Plugins** again. If the upgraded supervisor fails to start,
-before making any plugin changes restore the saved executable with
-`sudo cp -p "$agent.before-foundation15" "$agent"` while the service is
-stopped, then start the service. After changing registrations, keep using a
-plugin-aware supervisor so it can recover the active registry.
+Open **Device → Plugins** again. If the new supervisor fails to start, restore the previous executable before changing any plugin registrations.
+
+1. Stop `paperphase.service`.
+2. Run `sudo cp -p "$agent.before-v1" "$agent"` in the same shell.
+3. Start `paperphase.service`.
+
+After a registration change, use a supervisor that understands the plugin registry.
 
 ## One-time setup for existing development images
 
 Factory images should include this setup. Existing manually deployed images
-need the supervisor installed once through SSH. This is an operator step; normal
-owners then use the UI. The examples match the current test installation; adapt
-usernames and paths for another image.
+need the supervisor installed once through SSH. This is an operator step. Normal
+owners then use the UI. The examples use the `paperphase` service account and `/opt/paperphase` on the Pi.
+Use your actual account and installation path in the unit and configuration. Existing installations can keep their directory names.
 
 Build both native binaries and the portable plugins using the documented host
 and cross-compilation setup. The supervisor executable lives in a bootstrap
@@ -96,9 +101,10 @@ folder outside writable app release slots. Keep it there across core updates.
 The config contains only trusted **public** signing keys, target identities,
 paths and serve arguments. Do not copy publisher private keys to an image.
 
-Create `bootstrap/` and `managed/` as private directories first. With the new app
-at `bin/paperphase`, supervisor at `bootstrap/paperphase-update-agent`, and the
-existing `live/` data preserved:
+1. Create private `bootstrap/` and `managed/` directories under the installation root.
+2. Place the application at `bin/paperphase` and the supervisor at `bootstrap/paperphase-update-agent`. Keep the existing `live/` data.
+3. Check each Wasm path in the bindings file. Relative paths start at the directory containing the file.
+4. Run the command from the source checkout. Replace the example paths with your installation paths.
 
 ```sh
 python3 scripts/configure-updates.py \
@@ -129,30 +135,31 @@ service. Preserve the existing physical journal's cooldown throughout.
 Atomic data-folder rollback needs write access to the data folder's parent.
 The managed unit therefore permits the installation parent and marks bootstrap,
 baseline binaries, vendor files and config read-only within it. Keep these nested
-protections when adapting paths; allowing only `live/` prevents atomic directory
+protections when adapting paths. Allowing only `live/` prevents atomic directory
 replacement. This follows systemd's [path namespace controls](https://www.freedesktop.org/software/systemd/man/latest/systemd.exec.html#ReadWritePaths=).
 
 Port 8082 is read-only supervisor progress. It has no activation/configuration
 API and returns no credentials or private paths. Browser reads are restricted
 to the same hostname and configured app port. The main editor permits this
-specific status origin in its CSP. Set `status_port` to 0 to disable it; browser
+specific status origin in its CSP. Set `status_port` to 0 to disable it. Browser
 progress then waits for the main app to reconnect. Keep normal LAN access rules.
 
 The supervisor's health check expects `/api/update-health` on loopback and the
 new child's launch identity. It waits up to 180 seconds with a short stable
 ready period. Normal output stays held until health approval. The independent
-supervisor is not replaced by a core UI update; bootstrap upgrades retain the
+supervisor is not replaced by a core UI update. Bootstrap upgrades retain the
 SSH path.
 
 ## SSH status and recovery
+
+Run these commands on the Pi. Substitute the absolute installation path from your active service unit wherever the example uses `/opt/paperphase`.
 
 ```sh
 /opt/paperphase/bootstrap/paperphase-update-agent status \
   --installation /opt/paperphase/installation.json
 ```
 
-If automatic rollback reports **Recovery needed**, stop the managed service,
-restore the recorded previous release/data, then restart:
+If automatic rollback reports **Recovery needed**, stop the service. Run recovery, then restart the service only if recovery succeeds.
 
 ```sh
 sudo systemctl stop paperphase.service &&
@@ -161,13 +168,10 @@ sudo systemctl stop paperphase.service &&
 sudo systemctl start paperphase.service
 ```
 
-Recovery refuses to race a running supervisor. It uses the retained complete
-backup and previous release record, preserves a conservative physical cooldown,
-and retains failed-version data in a private sibling folder for diagnosis.
-An interrupted backup never replaces the original data. If the backup or former
-executable is unavailable, leave the retained files in place and recover using
-the known-good bootstrap binary/unit and private-state backup. Do not delete a
-backup while its transaction needs recovery.
+Run recovery with the supervisor stopped. It restores the completed backup and previous release.
+It preserves the panel cooldown and retains failed-version data in a separate private folder.
+If the backup or previous executable is missing, keep the files in place. Use your known-good bootstrap executable, service unit and private-state backup.
+Keep the transaction backup until recovery finishes. An interrupted backup leaves the original data in place.
 
 ### Review storage before removing old updates
 
@@ -193,20 +197,7 @@ through, run the preview again before applying the remaining changes.
 
 ## Publish a Pi update with GitHub Actions
 
-Push an annotated foundation tag on a reviewed commit that is already on
-`main`. Use the next unused sequence number. The annotation becomes the release
-notes shown by the updater. For example, the Google onboarding release uses:
-
-```sh
-git tag -a v0.1.0-foundation.3 -m "Connect Google Calendar with the shared Paperphase sign-in service."
-git push origin refs/tags/v0.1.0-foundation.3
-```
-
-Follow **Actions → Pi release**. After the checks and native ARM64 build pass,
-the publisher verifies all draft asset digests and opens an experimental
-pre-release. App tags publish the app update and a complete bootstrap archive
-for new installations. The bootstrap's `BUILD.json` lists all bundled plugin
-versions. Each independently released plugin appears under its own tag.
+Push an annotated host version tag for a reviewed commit on main. The tag must match the workspace version. Its annotation supplies the update notes. The Pi release workflow runs the checks, builds the ARM64 binaries, signs the packages and publishes the release. A stable host tag uses the form `v1.0.0`. Foundation tags remain experimental. The Pages workflow builds the handbook after publication.
 
 ### Release one plugin
 
@@ -235,7 +226,7 @@ original bundled update packages.
 ### Signing environment
 
 The GitHub environment `pi-release` allows selected **tags** matching
-`v0.1.0-foundation.*` and `plugin-*-v*`. Give release tag creation rights to trusted maintainers.
+the intended stable host tag, `v0.1.0-foundation.*` and `plugin-*-v*`. Give release tag creation rights to trusted maintainers.
 Its environment secret `PAPERPHASE_PUBLISHER_KEY_B64` contains the base64-encoded
 PKCS#8 key for `paperphase-release-1`. To provision the environment secret from
 a trusted machine with an authenticated GitHub CLI, stream the existing key
@@ -252,10 +243,9 @@ and broker signing key are separate deployment credentials.
 
 ## Manual package creation
 
-The repository provides `deploy/publisher-keys.json`; it contains public keys
-only. Publisher private keys stay outside source and images. The current local
-signing key is stored in the ignored `.paperphase/release-signing/` folder;
-back it up privately before discarding this workspace. It is not a release asset.
+The repository provides `deploy/publisher-keys.json`. It contains public keys
+only. Publisher private keys stay outside source and images. Keep your signing key in a private location outside the repository. Back it up before replacing the build machine.
+Distribute the public key with the installation.
 
 To create a separate publisher key at an explicit private path:
 
@@ -266,7 +256,7 @@ paperphase-update-agent keygen --private-key /private/path/publisher.pk8
 The command prints only its public key. Keep the key identifier/public value in
 the installation trust configuration. `public-key --private-key PATH` prints
 that public value again. Private `.pk8` files and `.ppkg` build artifacts are
-ignored by Git; the package builder includes only declared payloads/notices.
+ignored by Git. The package builder includes only declared payloads/notices.
 
 Create signed packages using a **native** signing tool, even when packaging an
 ARM application built on another architecture:
@@ -291,11 +281,11 @@ GitHub release. Discovery expects `paperphase-<Rust-target>.ppkg` for the core
 and `<connector-id>.ppkg` for each plugin. Do not upload private keys, configs,
 backups, live data or local Wasm native caches.
 
-Foundation package/application version remains `0.1.0`; release tags/build IDs
+Foundation package/application version remains `0.1.0`. Release tags/build IDs
 distinguish experimental builds. Mark foundation releases as pre-releases so
-normal owners must opt in. Publishing is a separate explicit maintainer action;
-no release is created just by checking, uploading a local package, or committing.
-GitHub asset SHA-256 adds transfer integrity; the Ed25519 publisher signature is
+normal owners must opt in. Publishing is a separate explicit maintainer action.
+No release is created just by checking, uploading a local package, or committing.
+GitHub asset SHA-256 adds transfer integrity. The Ed25519 publisher signature is
 checked separately against installed public keys. See the
 [GitHub release asset API](https://docs.github.com/en/rest/releases/assets).
 
@@ -304,7 +294,7 @@ checked separately against installed public keys. See the
 Desktop package/process/browser checks, real GitHub discovery, uploaded-package
 activation, Pi execution and optical checks are separate evidence. Current
 results are recorded in [the update design](../design/release-updates.md) and
-`changelog.md`; unperformed checks must not be inferred from a working simulator.
+`changelog.md`. Unperformed checks must not be inferred from a working simulator.
 
 ## Publish a third-party plugin catalog
 

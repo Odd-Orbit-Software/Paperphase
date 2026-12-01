@@ -1,0 +1,26 @@
+site_name: Paperphase
+site_description: Install and operate a Paperphase display, or develop a plugin.
+repo_url: https://github.com/Odd-Orbit-Software/Paperphase
+edit_uri: ''
+theme:
+  name: readthedocs
+  logo: assets/paperphase.svg
+  navigation_depth: 3
+  prev_next_buttons_location: bottom
+  highlightjs: false
+plugins: [search]
+extra_css: [assets/handbook.css]
+nav:
+  - Handbook: index.md
+  - Use Paperphase:
+      - Install on a Raspberry Pi: usage/install-pi.md
+      - Plugins and data sources: usage/plugins-sources.md
+      - Calendars, feeds and sensor recipes: usage/source-recipes.md
+      - Design a display: usage/design-board.md
+      - Pages, schedules and quiet hours: usage/schedule-display.md
+      - Updates, backup and recovery: usage/maintain-pi.md
+  - Develop for Paperphase:
+      - Architecture: design/developer-guide.md
+      - Build a standalone plugin: design/create-plugin.md
+      - Publish and maintain a plugin: design/publish-plugin.md
+  - Versions: https://odd-orbit-software.github.io/Paperphase/versions/

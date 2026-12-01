@@ -3,7 +3,7 @@ name: Check
 on:
   push:
     branches: ['**']
-    tags-ignore: ['v0.1.0-foundation.*', 'plugin-*-v*']
+    tags-ignore: ['v[0-9]*.[0-9]*.[0-9]*', 'plugin-*-v*']
   workflow_call:
   pull_request:
 
@@ -29,6 +29,11 @@ jobs:
           pnpm --dir web install --frozen-lockfile
           pnpm --dir web build
           git diff --exit-code -- web/dist
+      - name: Check user and developer handbooks
+        run: |
+          python3 -m venv "$RUNNER_TEMP/docs-env"
+          "$RUNNER_TEMP/docs-env/bin/pip" install mkdocs==1.6.1
+          "$RUNNER_TEMP/docs-env/bin/python" scripts/build-docs.py --preview --output "$RUNNER_TEMP/handbook"
       - name: Check host and compiled guest
         run: sh scripts/check.sh
       - name: Test Google callback service

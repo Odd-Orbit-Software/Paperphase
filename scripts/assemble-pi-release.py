@@ -3,6 +3,7 @@
 import argparse
 import gzip
 import hashlib
+import io
 import json
 import re
 import shutil
@@ -35,13 +36,13 @@ def cargo_package(directory):
 
 
 def release_plugin(tag, app_version, plugins):
-    if re.fullmatch(r'v' + re.escape(app_version) + r'-foundation\.[1-9][0-9]*', tag):
+    if tag == f'v{app_version}' or re.fullmatch(r'v' + re.escape(app_version) + r'-foundation\.[1-9][0-9]*', tag):
         return None
     for connector, metadata in plugins.items():
         version = metadata['version']
         if tag == f'plugin-{connector}-v{version}':
             return connector
-    sys.exit('Expected a foundation tag or plugin-<connector-id>-v<plugin Cargo version>')
+    sys.exit('Expected a matching host version, foundation tag or plugin-<connector-id>-v<plugin Cargo version>')
 
 
 def check_arm_binary(binary):
@@ -67,23 +68,28 @@ def assemble(args, connector, version, plugins):
                '--version', version, '--build', commit]
     build = {'release': args.tag, 'version': version, 'source_commit': commit,
              'plugin_abi': 'paperphase_v0', 'update_protocol': 1, 'state_schema': 1}
-    if connector:
-        metadata = plugins[connector]
+    # The first stable catalog gives a fresh Pi an installable release for each baseline.
+    selected = [connector] if connector else list(plugins) if args.tag == 'v1.0.0' else []
+    for plugin_id in selected:
+        metadata = plugins[plugin_id]
+        if not connector and metadata['version'] != version:
+            sys.exit(f'Baseline plugin version differs from the first stable host: {plugin_id}')
         module = args.wasm / (metadata['name'].replace('-', '_') + '.wasm')
-        package.extend(['--plugin', f'{connector}={module}'])
-        if connector == 'weather.open-meteo':
-            icons = ROOT / PLUGINS[connector] / 'assets'
+        package.extend(['--plugin', f'{plugin_id}={module}'])
+        if plugin_id == 'weather.open-meteo':
+            icons = ROOT / PLUGINS[plugin_id] / 'assets'
             for name in WEATHER_ICONS:
                 if not (icons / name).is_file():
                     sys.exit(f'Missing weather icon asset: {name}')
-            package.extend(['--icons', f'{connector}={icons}'])
+            package.extend(['--icons', f'{plugin_id}={icons}'])
+    if connector:
         build['plugin_id'] = connector
     else:
         app = args.bins / 'paperphase'
         check_arm_binary(app)
         check_arm_binary(args.bins / 'paperphase-update-agent')
         package.extend(['--platform', PLATFORM, '--application', app])
-        build.update(platform=PLATFORM, plugin_ids=list(plugins),
+        build.update(plugin_ids=list(plugins),
                      plugin_versions={key: meta['version'] for key, meta in plugins.items()})
     subprocess.run(package, check=True)
     (output / 'BUILD.json').write_text(json.dumps(build, indent=2) + '\n')
@@ -111,6 +117,19 @@ def write_bootstrap(args, output, plugins):
                  'docs/usage/foundation-harness.md', 'docs/usage/release-updates.md',
                  'scripts/configure-updates.py']:
         bootstrap[name] = ROOT / name
+    # Preserve the grants from the tested definitions, including the offline and reference grants.
+    bindings = json.loads((ROOT / 'plugins/bindings.example.json').read_text())
+    example = json.loads((ROOT / 'examples/simulator/temperature-bindings.example.json').read_text())
+    bindings['bindings'].extend(example['bindings'])
+    for binding in bindings['bindings']:
+        plugin_id = binding['connector_id']
+        binding['wasm'] = f'{plugin_id}/plugin.wasm'
+        if 'icon_manifest' in binding:
+            binding['icon_manifest'] = f'{plugin_id}/icons.json'
+        if 'reference_archive' in binding:
+            binding['reference_archive']['cache'] = '../live/nta-reference.json'
+    registration = (json.dumps(bindings, indent=2) + '\n').encode()
+    bootstrap['LICENCE.md'] = ROOT / 'LICENCE.md'
     for connector, metadata in plugins.items():
         source = ROOT / PLUGINS[connector]
         prefix = f'plugins/{connector}/'
@@ -125,6 +144,9 @@ def write_bootstrap(args, output, plugins):
     tarball = output / f'paperphase-bootstrap-{PLATFORM}.tar.gz'
     with tarball.open('wb') as raw, gzip.GzipFile(fileobj=raw, mode='wb', filename='', mtime=0) as compressed, \
             tarfile.open(fileobj=compressed, mode='w') as archive:
+        entry = tarfile.TarInfo('paperphase/plugins/bindings.json')
+        entry.size = len(registration)
+        archive.addfile(entry, io.BytesIO(registration))
         for name, source in sorted(bootstrap.items()):
             if not source.is_file() or source.is_symlink():
                 sys.exit(f'Missing regular bootstrap file: {name}')

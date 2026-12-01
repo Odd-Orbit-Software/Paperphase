@@ -430,7 +430,7 @@ function render(rebuildInspector = true) {
   const view = editingContents() ? component()!.rect : draft.display;
   $('dimensions-caption').textContent = `${draft.display.width} × ${draft.display.height} px${designSession ? ' component' : ''} · `;
   $('dimensions').textContent = `${view.width} × ${view.height} px${editingContents() ? ' · component' : ''}`;
-  $('keyboard-hint').textContent = active() ? 'Arrow keys: move · Shift: 8 px · Ctrl/Cmd Z: undo · Ctrl/Cmd S: save' : 'Paperphase 0.1.0 · Experimental';
+  $('keyboard-hint').textContent = active() ? 'Arrow keys: move · Shift: 8 px · Ctrl/Cmd Z: undo · Ctrl/Cmd S: save' : 'Paperphase 1.0.0';
   $('grid-overlay').style.display = viewingDraft && checked('grid') ? 'block' : 'none';
   if (viewingDraft && draftImage) $<HTMLImageElement>('frame').src = draftImage;
   if (!viewingDraft) setDisplayedImage();

@@ -31,7 +31,7 @@ def package(args, target, files, name):
             shutil.copyfile(source, directory / filename)
             entries.append({'name': filename, 'bytes': source.stat().st_size, 'sha256': digest(directory / filename)})
         root = Path(__file__).resolve().parents[1]
-        notices = []
+        notices = [root / 'LICENCE.md'] if args.repository == 'Odd-Orbit-Software/Paperphase' else []
         if target['kind'] == 'application':
             notices.append(root / 'assets/fonts/LICENSE-DejaVu.txt')
         elif target.get('connector_id') == 'weather.open-meteo':
@@ -64,7 +64,10 @@ def package_version(release, version, application, plugins):
     # manifest, including when an operator invokes this lower-level tool.
     tagged = re.fullmatch(r'plugin-([A-Za-z0-9._-]+)-v([0-9]+\.[0-9]+\.[0-9]+(?:[-+][A-Za-z0-9.+-]+)?)', release)
     if not tagged:
-        return version or '0.1.0'
+        host = re.fullmatch(r'v([0-9]+\.[0-9]+\.[0-9]+)', release)
+        if host and version and version != host[1]:
+            raise ValueError('The manifest version must match the host version tag')
+        return version or (host[1] if host else '0.1.0')
     connector, expected = tagged.groups()
     if application or len(plugins) != 1 or plugins[0].partition('=')[0] != connector:
         raise ValueError('A plugin version tag requires exactly its own plugin payload')

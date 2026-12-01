@@ -200,16 +200,7 @@ the UI is unavailable.
 
 ## Licensing policy
 
-The owner's intent is free use and modification for non-commercial purposes,
-with attribution to Odd Orbit Software. Select and apply exact licence terms
-before distribution; scope across the application, SDK, examples, documentation,
-and authoring skill still needs to be settled.
-
-PolyForm Noncommercial 1.0.0 with an explicit `Required Notice:` attribution is
-a software-licence candidate, not an adopted licence. Review its permitted
-purposes, including its express allowances for non-commercial organisations,
-against the intended policy. Record third-party dependency, asset, and data
-licences separately.
+First-party code, the SDK, examples and documentation use the [PolyForm Noncommercial License 1.0.0](../../LICENCE.md). Retain the required Odd Orbit Software attribution and all applicable third-party notices.
 
 ## AI-assisted plugin authoring
 
@@ -245,11 +236,7 @@ display, then complete integrations and plugin distribution.
 Use short, descriptive commit subjects and keep detailed changes and validation
 in the repository's [changelog](../../changelog.md).
 
-The current `0.1.0` foundation is experimental. Once the earliest stable stage
-has been reached and recorded, increment the minor version on every commit,
-including documentation-only commits. Update workspace package versions in
-`Cargo.lock` with the workspace version. Define and record the earliest stable
-milestone before starting this per-commit versioning policy.
+Version 1.0.0 marks the first stable stage. Increment the host minor version on each subsequent commit. Keep workspace packages, Cargo.lock and the changelog consistent. Plugins retain independent versions.
 
 ## Sources and validation notes
 

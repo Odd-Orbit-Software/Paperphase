@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 1.0.0 — first stable release
+
+The first stable host includes a managed ARM64 bootstrap, signed baseline plugin packages and installed plugin registrations. Existing Pis can update through the stable channel. First-party code, SDK, examples and docs use PolyForm Noncommercial 1.0.0 with Odd Orbit Software attribution. The plugin ABI remains `paperphase_v0`.
+
+The versioned handbook covers first installation, editor design, sources, maintenance, architecture and standalone plugin development. Each published host version keeps its own documentation. Desktop verification covered the full workspace checks and 75 browser tests. A fresh managed simulator loaded ten baseline connectors. The standalone tutorial compiled a guest outside the workspace, rendered its message and produced a signed package.
+
 ## Foundation.15
 
 This experimental host release includes the ten editor and recovery fixes below.

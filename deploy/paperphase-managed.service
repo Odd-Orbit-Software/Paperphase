@@ -7,9 +7,9 @@ StartLimitBurst=3
 
 [Service]
 Type=simple
-User=pmck
-WorkingDirectory=/home/pmck/paperphase-test
-ExecStart=/home/pmck/paperphase-test/bootstrap/paperphase-update-agent run --installation /home/pmck/paperphase-test/installation.json
+User=paperphase
+WorkingDirectory=/opt/paperphase
+ExecStart=/opt/paperphase/bootstrap/paperphase-update-agent run --installation /opt/paperphase/installation.json
 Restart=on-failure
 RestartSec=10
 KillSignal=SIGTERM
@@ -19,8 +19,8 @@ UMask=0077
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=read-only
-ReadWritePaths=/home/pmck/paperphase-test /tmp
-ReadOnlyPaths=/home/pmck/paperphase-test/bootstrap /home/pmck/paperphase-test/bin /home/pmck/paperphase-test/panel /home/pmck/paperphase-test/installation.json
+ReadWritePaths=/opt/paperphase /tmp
+ReadOnlyPaths=/opt/paperphase/bootstrap /opt/paperphase/bin /opt/paperphase/panel /opt/paperphase/installation.json
 
 [Install]
 WantedBy=multi-user.target
