@@ -47,30 +47,30 @@ Confirm to remove the runtime binding and updater target. Saved source settings
 (including secrets) and placements stay on the Pi. <strong>Update all</strong> skips removed
 plugins. Choose <strong>Reinstall</strong> to browse the original repository and restore
 access to those sources.</p>
-<h3 id="upgrade-an-existing-supervisor-for-foundation14">Upgrade an existing supervisor for foundation.14</h3>
-<p>Install the <strong>foundation.14 host</strong> through <strong>Device → Updates</strong> first. Wait
-for the update to finish and reload the editor. Use SSH on the Pi to install the supervisor with the rollback and storage fixes. The following example uses <code>/opt/paperphase</code>. Set <code>install_dir</code> to your existing ARM64 installation directory. Wait until the updater is idle. These commands replace the bootstrap supervisor. Fresh installations from the foundation.14 bootstrap already include it.</p>
+<h3 id="upgrade-an-existing-supervisor-for-foundation15">Upgrade an existing supervisor for foundation.15</h3>
+<p>Install the <strong>foundation.15 host</strong> through <strong>Device → Updates</strong> first. Wait
+for the update to finish and reload the editor. Use SSH on the Pi to install the supervisor that serves the HTML recovery guide while the editor is offline. The following example uses <code>/opt/paperphase</code>. Set <code>install_dir</code> to your existing ARM64 installation directory. Wait until the updater is idle. These commands replace the bootstrap supervisor. Fresh installations from the foundation.15 bootstrap already include it.</p>
 <pre><code class="language-sh">set -eu
 install_dir=/opt/paperphase
 work=$(mktemp -d)
 cd &quot;$work&quot;
-release=https://github.com/Odd-Orbit-Software/Paperphase/releases/download/v0.1.0-foundation.14
+release=https://github.com/Odd-Orbit-Software/Paperphase/releases/download/v0.1.0-foundation.15
 archive=paperphase-bootstrap-aarch64-unknown-linux-gnu.tar.gz
 curl -fL --retry 3 -O &quot;$release/$archive&quot;
 curl -fL --retry 3 -O &quot;$release/SHA256SUMS&quot;
 grep -F &quot;  $archive&quot; SHA256SUMS | sha256sum --check
 tar -xzf &quot;$archive&quot; paperphase/bootstrap/paperphase-update-agent
 agent=&quot;$install_dir/bootstrap/paperphase-update-agent&quot;
-sudo install -m 0755 paperphase/bootstrap/paperphase-update-agent &quot;$agent.foundation14-new&quot;
-sudo cp -p --no-clobber &quot;$agent&quot; &quot;$agent.before-foundation14&quot;
+sudo install -m 0755 paperphase/bootstrap/paperphase-update-agent &quot;$agent.foundation15-new&quot;
+sudo cp -p --no-clobber &quot;$agent&quot; &quot;$agent.before-foundation15&quot;
 sudo systemctl stop paperphase.service
-sudo mv -f &quot;$agent.foundation14-new&quot; &quot;$agent&quot;
+sudo mv -f &quot;$agent.foundation15-new&quot; &quot;$agent&quot;
 sudo systemctl start paperphase.service
 systemctl is-active paperphase.service
 </code></pre>
 <p>Open <strong>Device → Plugins</strong> again. If the upgraded supervisor fails to start,
 before making any plugin changes restore the saved executable with
-<code>sudo cp -p &quot;$agent.before-foundation14&quot; &quot;$agent&quot;</code> while the service is
+<code>sudo cp -p &quot;$agent.before-foundation15&quot; &quot;$agent&quot;</code> while the service is
 stopped, then start the service. After changing registrations, keep using a
 plugin-aware supervisor so it can recover the active registry.</p>
 <h2 id="one-time-setup-for-existing-development-images">One-time setup for existing development images</h2>

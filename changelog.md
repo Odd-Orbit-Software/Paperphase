@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## Foundation.15
+
+This experimental host release includes the ten editor and recovery fixes below.
+The bootstrap also includes the local HTML guide for the supervisor. Desktop
+validation passed 75 Chromium tests, 244 Rust tests and 16 Python tests.
+
 ### Put recovery actions beside their errors
 
 The accounts view can retry Google status in place. A failed update links to SSH recovery on the available service. Browser fixtures exercise both errors.

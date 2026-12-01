@@ -12,7 +12,7 @@
 /opt/paperphase/bootstrap/paperphase-update-agent recover \
   --installation /opt/paperphase/installation.json &amp;&amp;
 sudo systemctl start paperphase.service</code></pre><p>Recovery retains the backup and failed-version data. If a backup or executable is unavailable, keep the files in place and use your known-good bootstrap binary and private-state backup.</p></section>
-<section><h2>Upgrade the plugin supervisor</h2><p>Install the foundation.14 host in Device → Updates first. Older managed installations need a one-time bootstrap supervisor upgrade over SSH. Follow the <a href="/help/updates-guide">operator guide</a>, then open Device → Plugins.</p></section>
+<section><h2>Upgrade the supervisor</h2><p>Install the foundation.15 host in Device → Updates first. To use the HTML recovery guide while the editor is offline, upgrade the supervisor over SSH on the Pi. Follow the <a href="/help/updates-guide">operator guide</a>, then open Device → Plugins.</p></section>
 <section><h2>Set up an existing development image</h2><p>UI updates need the independent supervisor installed once. Factory images should already include it. The supervisor stays outside application release slots, stores trusted public publisher keys, and preserves the existing private data folder and host permissions. Publisher private keys never belong on a device image.</p><p><a href="/help/updates-guide">Read the complete operator guide</a> for configuration, service setup, package signing and recovery details. This bundled guide remains available from the supervisor while the main app is unavailable.</p></section>
 </main>
 <footer class="page-footer"><a href="https://oddorbit.software" target="_blank" rel="noreferrer">Developed by <strong>Odd Orbit Software</strong></a></footer>
