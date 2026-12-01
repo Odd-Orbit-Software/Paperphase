@@ -184,3 +184,22 @@ test('zoom keeps all four edges reachable', async ({page}) => {
   });
   for (const margin of edges) expect(margin).toBeGreaterThanOrEqual(-1);
 });
+
+test('a phone swipe over the displayed frame scrolls the page', async ({page}) => {
+  await page.setViewportSize({width:390,height:844});
+  await page.goto('/');
+  await expect(page.locator('#frame')).toBeVisible();
+  await page.locator('#frame').scrollIntoViewIfNeeded();
+  const frame = await page.locator('#frame').boundingBox();
+  const x = frame!.x + frame!.width/2, y = frame!.y + frame!.height/2;
+  const before = await page.evaluate(()=>window.scrollY);
+  const roomBelow = await page.evaluate(() => document.documentElement.scrollHeight - innerHeight - scrollY);
+  const direction = roomBelow >= 100 ? -1 : 1;
+  if (direction === 1) expect(before).toBeGreaterThan(50);
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Emulation.setTouchEmulationEnabled', {enabled:true});
+  await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y}]});
+  for(let offset=16;offset<=112;offset+=16) await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x,y:y+direction*offset}]});
+  await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  await expect.poll(async () => (before - await page.evaluate(()=>window.scrollY)) * direction).toBeGreaterThan(10);
+});

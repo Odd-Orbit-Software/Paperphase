@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Allow swiping over the displayed frame
+
+Touch dragging is confined to editable handles and components. The phone regression swipes over the read-only frame and checks that the page scrolls.
+
 ### Keep all four canvas corners reachable
 
 Fit centers the frame. Zooming preserves access to the top and left edges, and scrolling reaches the opposite corner. Chromium checks all four bounds.
