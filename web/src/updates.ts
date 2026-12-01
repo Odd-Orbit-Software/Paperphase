@@ -126,7 +126,11 @@ export class UpdatePanel {
         steps.forEach((step,i)=>{const item=el('li',step,i===index?'current':i<index?'complete':'');if(i===index)item.setAttribute('aria-current','step');list.append(item);});progress.append(list);
       }
       if(this.reconnecting)progress.append(el('p','The main app is reconnecting. This page follows the supervisor while Paperphase restarts.','subtle'));
-      if(job.phase==='recovery_required')progress.append(el('p','Your previous version and backup are retained. Use the recovery instructions under Advanced update options.','subtle'));
+      if(job.phase==='recovery_required'){
+        const recovery=el('a','Open SSH recovery instructions');
+        recovery.href=this.helpUrl()+'#recovery'; recovery.target='_blank'; recovery.rel='noopener noreferrer';
+        progress.append(recovery);
+      }
       this.root.append(progress);
     }
     const targets=this.state.targets;

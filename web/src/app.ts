@@ -1605,7 +1605,19 @@ function renderGoogleAccounts() {
   const title = node('h2', '', 'Google accounts'); title.tabIndex = -1; parent.append(title);
   parent.append(node('p', '', 'Bring your upcoming events to Paperphase. Connect an account, then choose which calendar to show.'));
   const status = googleStatus;
-  if (!status) { parent.append(node('p', 'error google-error', 'Google accounts could not load. Reopen Data sources to try again.')); return; }
+  if (!status) {
+    parent.append(node('p', 'error google-error', 'Google accounts could not load.'));
+    const retry = action('Retry', 'Retry Google accounts', parent, async () => {
+      retry.disabled = true;
+      try { googleStatus = await api<GoogleStatus>('/api/google'); }
+      catch (error) { connectionNotice(error, true); }
+      if (googleView) {
+        renderGoogleAccounts();
+        $('google-panel').querySelector<HTMLElement>(googleStatus ? 'h2' : '[aria-label="Retry Google accounts"]')?.focus();
+      }
+    });
+    return;
+  }
   if (status.last_link_error) { const error=node('p', 'error google-error', status.last_link_error.message); error.setAttribute('role','alert'); parent.append(error); }
   if (status.accounts.length) {
     const heading=node('h3','','Connected accounts'); parent.append(heading);

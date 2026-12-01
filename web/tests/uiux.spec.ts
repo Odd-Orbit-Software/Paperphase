@@ -282,6 +282,19 @@ test('full recovery guide fits a phone and offers real headings and copyable com
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(390);
 });
 
+test('Google status can be retried from the accounts view', async ({page}) => {
+  await page.route('**/api/google',r=>r.abort());
+  await page.goto('/');
+  await page.getByRole('button',{name:'Data sources',exact:true}).click();
+  await page.getByRole('button',{name:'Google accounts',exact:true}).click();
+  const retry=page.getByRole('button',{name:'Retry Google accounts'});
+  await expect(retry).toBeVisible();
+  await page.unroute('**/api/google');
+  await retry.click();
+  await expect(retry).toHaveCount(0);
+  await expect(page.getByRole('heading',{name:'Google accounts',exact:true})).toBeFocused();
+});
+
 test('design and plugin pickers return keyboard focus to their openers', async ({page}) => {
   await page.route('**/api/plugins', route => route.fulfill({json: {managed: true, supported: true, plugins: []}}));
   await page.route('**/api/plugins/catalog', route => route.fulfill({json: {plugins: []}}));

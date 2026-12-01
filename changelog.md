@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Put recovery actions beside their errors
+
+The accounts view can retry Google status in place. A failed update links to SSH recovery on the available service. Browser fixtures exercise both errors.
+
 ### Explain publisher fingerprint mismatches
 
 An incorrect full fingerprint identifies the field and explains the mismatch. The install control stays disabled until the input matches. The plugin installation test checks both states.

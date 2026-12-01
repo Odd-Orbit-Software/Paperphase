@@ -32,7 +32,7 @@ test('the supervisor keeps progress readable through restart and reports recover
  await open(page);await expect(page.getByRole('region',{name:'Update progress'})).toContainText('Restarting Paperphase');mainAlive=false;
  await expect(page.locator('#device-status')).toHaveText('Restarting Paperphase');
  helperJob={...helperJob,phase:'recovery_required',message:'Automatic rollback failed. Your backup is retained; use SSH recovery.',finished:true};
- await expect(page.getByRole('region',{name:'Update progress'})).toContainText('Recovery needed');await expect(page.getByRole('button',{name:'Check for updates',exact:true})).toBeDisabled();
+ await expect(page.getByRole('region',{name:'Update progress'})).toContainText('Recovery needed');await expect(page.getByRole('link',{name:'Open SSH recovery instructions'})).toHaveAttribute('href',/9099\/help\/updates#recovery$/);await expect(page.getByRole('button',{name:'Check for updates',exact:true})).toBeDisabled();
 });
 test('manual installations explain setup and advanced controls keep experiments opt-in',async({page})=>{
  let state:any={managed:false,version:'0.1.0',targets:[],job:null};await page.route('**/api/updates',route=>route.fulfill({json:state}));
