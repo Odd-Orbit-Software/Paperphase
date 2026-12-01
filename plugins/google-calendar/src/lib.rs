@@ -162,6 +162,14 @@ pub fn convert(bytes: &[u8], values: &SettingsValues, now: u64) -> Result<Public
             ("source".into(), json!(settings.source_label)),
             ("title".into(), json!(title)),
             ("when".into(), json!(when)),
+            (
+                "start-date".into(),
+                json!(event["start"]["date"].as_str().unwrap_or("")),
+            ),
+            (
+                "end-date".into(),
+                json!(event["end"]["date"].as_str().unwrap_or("")),
+            ),
             ("start-at".into(), json!(starts)),
             ("end-at".into(), json!(ends)),
             ("all-day".into(), json!(all_day)),
@@ -205,6 +213,8 @@ pub fn convert(bytes: &[u8], values: &SettingsValues, now: u64) -> Result<Public
     }
     rows.truncate(settings.max_events);
     let fields = [
+        "start-date",
+        "end-date",
         "event-id",
         "ical-uid",
         "calendar-id",
@@ -448,6 +458,8 @@ mod calendar_edge_tests {
                 row["end-at"].as_i64().unwrap() - row["start-at"].as_i64().unwrap(),
                 hours * 3600
             );
+            assert_eq!(row["start-date"], start);
+            assert_eq!(row["end-date"], end);
             assert!(row["description"].as_str().unwrap().len() <= 1024);
             assert!(
                 publication.additional_datasets[0].rows[0]["summary"]

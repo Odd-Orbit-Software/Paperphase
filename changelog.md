@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Preserve calendar dates in combined agendas
+
+All-day events retain their dates and exclusive end dates. The combined agenda groups by UID and civil date and reads old timestamp-only snapshots in their source zone. Calendar tests cover recurrence, privacy, mixed guest versions and daylight-saving transitions.
+
 ### Recover interrupted private-data swaps
 
 Rollback prepares the restored cooldown before displacing live data. It records displaced data at a retryable path and returns it on a failed publish. Filesystem tests cover a broken journal, a failed rename and an interrupted swap.

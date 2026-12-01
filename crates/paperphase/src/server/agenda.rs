@@ -1,15 +1,29 @@
 //! Derived agenda from already privacy-filtered connection snapshots. No I/O.
 use std::collections::BTreeMap;
 
-use chrono::{TimeZone, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 use paperphase_core::{Dataset, Field, FieldKind, Snapshot};
 use serde_json::{Value, json};
 
 use super::connections::ConnectionStore;
 
+#[derive(Clone, Copy, PartialOrd, Ord, PartialEq, Eq)]
+enum Occurrence {
+    AllDay(NaiveDate),
+    Timed(DateTime<Utc>),
+}
+
+fn zone(connection: &paperphase_core::ConnectionConfig) -> chrono_tz::Tz {
+    connection
+        .settings
+        .get("timezone")
+        .and_then(Value::as_str)
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(chrono_tz::UTC)
+}
+
 struct Event {
-    starts: i64,
-    all_day: bool,
+    occurrence: Occurrence,
     title: String,
     sources: Vec<String>,
     hidden: bool,
@@ -24,7 +38,7 @@ pub(super) fn snapshots(store: &ConnectionStore) -> Vec<Snapshot> {
     if connections.is_empty() {
         return vec![];
     }
-    let mut events: BTreeMap<(String, i64), Event> = BTreeMap::new();
+    let mut events: BTreeMap<(String, Occurrence), Event> = BTreeMap::new();
     let mut missing = false;
     let mut failed = false;
     let mut success = u64::MAX;
@@ -48,6 +62,7 @@ pub(super) fn snapshots(store: &ConnectionStore) -> Vec<Snapshot> {
             .get("show_titles")
             .and_then(Value::as_bool)
             .unwrap_or(false);
+        let source_zone = zone(connection);
         for row in &snapshot.dataset.rows {
             let Some(starts) = row.get("start-at").and_then(Value::as_i64) else {
                 continue;
@@ -61,9 +76,21 @@ pub(super) fn snapshots(store: &ConnectionStore) -> Vec<Snapshot> {
             } else {
                 uid.into()
             };
-            let event = events.entry((key, starts)).or_insert_with(|| Event {
-                starts,
-                all_day: row.get("all-day").and_then(Value::as_bool).unwrap_or(false),
+            let Some(instant) = DateTime::from_timestamp(starts, 0) else {
+                continue;
+            };
+            let occurrence = if row.get("all-day").and_then(Value::as_bool) == Some(true) {
+                // Older guests only published midnight in the source zone.
+                Occurrence::AllDay(
+                    text("start-date")
+                        .parse()
+                        .unwrap_or_else(|_| instant.with_timezone(&source_zone).date_naive()),
+                )
+            } else {
+                Occurrence::Timed(instant)
+            };
+            let event = events.entry((key, occurrence)).or_insert_with(|| Event {
+                occurrence,
                 title: text("title").chars().take(160).collect(),
                 sources: vec![],
                 hidden: false,
@@ -75,22 +102,18 @@ pub(super) fn snapshots(store: &ConnectionStore) -> Vec<Snapshot> {
             }
         }
     }
-    let mut events: Vec<_> = events.into_values().collect();
-    events.sort_by(|a, b| {
-        a.starts
-            .cmp(&b.starts)
-            .then(a.title.cmp(&b.title))
-            .then(a.sources.cmp(&b.sources))
-    });
     connections
         .iter()
         .map(|connection| {
-            let timezone = connection
-                .settings
-                .get("timezone")
-                .and_then(Value::as_str)
-                .and_then(|s| s.parse::<chrono_tz::Tz>().ok())
-                .unwrap_or(chrono_tz::UTC);
+            let timezone = zone(connection);
+            let mut ordered: Vec<_> = events.values().collect();
+            ordered.sort_by_key(|event| {
+                let key = match event.occurrence {
+                    Occurrence::AllDay(date) => (date, None),
+                    Occurrence::Timed(at) => (at.with_timezone(&timezone).date_naive(), Some(at)),
+                };
+                (key, &event.title, &event.sources)
+            });
             let maximum = connection
                 .settings
                 .get("max_events")
@@ -101,18 +124,13 @@ pub(super) fn snapshots(store: &ConnectionStore) -> Vec<Snapshot> {
             if missing || failed {
                 lines.push("Some calendars unavailable; showing cached events".into());
             }
-            for event in events.iter().take(maximum) {
-                let Some(local) = Utc
-                    .timestamp_opt(event.starts, 0)
-                    .single()
-                    .map(|d| d.with_timezone(&timezone))
-                else {
-                    continue;
-                };
-                let when = if event.all_day {
-                    format!("{} · All day", local.format("%a %d %b"))
-                } else {
-                    local.format("%a %d %b · %H:%M").to_string()
+            for event in ordered.into_iter().take(maximum) {
+                let when = match event.occurrence {
+                    Occurrence::AllDay(date) => format!("{} · All day", date.format("%a %d %b")),
+                    Occurrence::Timed(at) => at
+                        .with_timezone(&timezone)
+                        .format("%a %d %b · %H:%M")
+                        .to_string(),
                 };
                 let source: String = event.sources.join(", ").chars().take(96).collect();
                 let title = if event.hidden { "Busy" } else { &event.title };
@@ -216,6 +234,41 @@ mod tests {
         );
         assert_eq!(combined[0].last_success_at, 90);
         assert_eq!(combined[0].observed_at, Some(90));
+        // A legacy New York guest publishes only local midnight. Dublin supplies
+        // explicit civil dates for two occurrences of the same recurring UID.
+        store.connections[1]
+            .settings
+            .insert("timezone".into(), json!("America/New_York"));
+        for (id, offset) in [("personal", 0), ("work", 5 * 3600)] {
+            let rows = &mut store
+                .data
+                .get_mut(id)
+                .unwrap()
+                .snapshot
+                .as_mut()
+                .unwrap()
+                .dataset
+                .rows;
+            rows[0].insert("all-day".into(), json!(true));
+            rows[0].insert("start-at".into(), json!(1796083200 + offset));
+            let mut next = rows[0].clone();
+            next.insert("start-at".into(), json!(1796169600 + offset));
+            if id == "personal" {
+                rows[0].insert("start-date".into(), json!("2026-12-01"));
+                next.insert("start-date".into(), json!("2026-12-02"));
+            }
+            rows.push(next);
+        }
+        for snapshot in snapshots(&store) {
+            let summary = snapshot.dataset.rows[0]["summary"].as_str().unwrap();
+            assert_eq!(
+                summary.lines().collect::<Vec<_>>(),
+                [
+                    "Tue 01 Dec · All day  Busy [Home, Work]",
+                    "Wed 02 Dec · All day  Busy [Home, Work]",
+                ]
+            );
+        }
         store.data.remove("work");
         let combined = snapshots(&store);
         assert!(combined[0].last_error.is_some());

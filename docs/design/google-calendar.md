@@ -175,9 +175,12 @@ values. Changing Calendar settings clears its old cache immediately, so a failed
 fetch cannot restore previously visible private text.
 
 The host derives `combined-agenda` for each enabled Google connection from all
-enabled Google connections' cached events. It sorts by UTC start, deduplicates
-matching iCalUID/start occurrences, combines source labels, and uses that
-connection's timezone and event limit. A duplicate's title is hidden if any
+enabled Google connections' cached events. A timed occurrence uses the iCalUID
+and start instant. An all-day occurrence uses the iCalUID and calendar date.
+The guest publishes the start date and exclusive end date alongside the timestamps.
+For older snapshots, the host reads the date from the timestamp in the source zone.
+Each destination lists all-day events first on their date and sorts timed events
+on that date by instant. It combines source labels and applies its own event limit. A duplicate's title is hidden if any
 source hides titles. The oldest source observation/success and shortest stale
 interval remain attached; missing/failed calendars produce an explicit partial
 availability message. Aggregation performs no provider requests.
