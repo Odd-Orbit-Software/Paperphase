@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## Foundation.14 and Google Calendar 0.1.1
+
+The host release includes the code-quality fixes below. Existing installations
+can update the calendar guest separately to retain civil dates in new snapshots.
+The bootstrap contains the revised supervisor. Replace the supervisor on existing
+Pis to get its rollback and storage changes.
+
 ### Check update space and prune superseded jobs
 
 Update all checks space for known downloads, backups and recovery on Linux. Offline prune previews older successful artifacts and requires --apply to remove them. Tests cover low space, an interrupted cleanup, active and previous slot protection, unexpected links and subsequent recovery.
