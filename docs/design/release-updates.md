@@ -33,9 +33,8 @@ and a connector-to-version map in `BUILD.json`. The signing identity, plugin
 ABI, state schema and installed slot format are shared with older releases.
 
 Release discovery groups installed targets by configured repository. It reads
-20 releases at a time until it finds a page of eligible packages for each target
-or reaches the end of the list. A busy plugin therefore cannot hide the app
-or another plugin after a single page. Checks stop after 200 records and direct
+20 releases at a time and collects eligible packages from every page it reads.
+A target can have a higher version on a later page. Repeated tags appear once. Checks stop after 200 records and direct
 the owner to a release URL for older results. Each installer still verifies the
 signed repository, tag and target identity before activation. In the editor,
 release choices are sorted by descending semantic version. This also selects

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Search all bounded release pages
+
+Discovery considers up to 200 published records per repository and removes repeated tags across pages. A regression test puts a higher plugin version on the second page. Advanced update options explain the search limit.
+
 ### Preserve calendar dates in combined agendas
 
 All-day events retain their dates and exclusive end dates. The combined agenda groups by UID and civil date and reads old timestamp-only snapshots in their source zone. Calendar tests cover recurrence, privacy, mixed guest versions and daylight-saving transitions.

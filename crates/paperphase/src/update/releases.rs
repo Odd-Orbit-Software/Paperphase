@@ -392,8 +392,8 @@ fn release_page(
     Ok(releases)
 }
 
-// Keep the first matching page per target. A busy plugin can fill an entire
-// page while a less frequently updated plugin or the host is further back.
+// Publication order can differ from version order. Share each page across
+// targets while keeping the request limit per repository.
 fn discover(
     targets: &[(&str, &InstalledTarget)],
     experimental: bool,
@@ -406,35 +406,39 @@ fn discover(
             Ok(records) => records,
             Err(error) => {
                 for (id, _) in pending {
+                    discovery.targets.remove(id);
                     discovery.errors.insert(id.into(), error.to_string());
                 }
                 return;
             }
         };
         pending.retain(|&(id, target)| {
-            let releases = records
-                .iter()
-                .filter_map(|raw| select(raw, target, experimental).transpose())
-                .collect::<Result<Vec<_>>>();
-            match releases {
-                Ok(releases) if releases.is_empty() && records.len() == PAGE_SIZE => true,
-                Ok(releases) => {
-                    discovery.targets.insert(id.into(), releases);
-                    false
-                }
-                Err(error) => {
-                    discovery.errors.insert(id.into(), error.to_string());
-                    false
+            let list = discovery.targets.entry(id.into()).or_default();
+            for record in &records {
+                match select(record, target, experimental) {
+                    Ok(Some(release)) if !list.iter().any(|r| r.tag == release.tag) => {
+                        list.push(release)
+                    }
+                    Ok(_) => {}
+                    Err(error) => {
+                        discovery.targets.remove(id);
+                        discovery.errors.insert(id.into(), error.to_string());
+                        return false;
+                    }
                 }
             }
+            true
         });
-        if pending.is_empty() {
+        if pending.is_empty() || records.len() < PAGE_SIZE {
             return;
         }
     }
     for (id, _) in pending {
-        discovery.errors.insert(id.into(),
-            "No matching package in the most recent 200 releases. Use a specific release URL to check older releases.".into());
+        if discovery.targets[id].is_empty() {
+            discovery.targets.remove(id);
+            discovery.errors.insert(id.into(),
+                "No matching package in the most recent 200 releases. Use a specific release URL to check older releases.".into());
+        }
     }
 }
 
@@ -564,14 +568,20 @@ mod tests {
                     .rev()
                     .map(|patch| release(&format!("plugin-sample.plugin-v0.1.{patch}"), &plugin))
                     .collect()),
-                2 => Ok(vec![release("v0.1.0-foundation.3", &host)]),
+                2 => Ok(vec![
+                    release("v0.1.0-foundation.3", &host),
+                    release("plugin-sample.plugin-v2.0.0", &plugin),
+                    release("plugin-sample.plugin-v0.1.19", &plugin),
+                ]),
                 _ => panic!("requested a page after the end"),
             },
         );
+        assert_eq!(discovery.targets["plugin"].len(), PAGE_SIZE + 1);
+        sort_for_display(discovery.targets.get_mut("plugin").unwrap(), &plugin.target);
         assert_eq!(discovery.targets["app"][0].tag, "v0.1.0-foundation.3");
         assert_eq!(
             discovery.targets["plugin"][0].tag,
-            "plugin-sample.plugin-v0.1.19"
+            "plugin-sample.plugin-v2.0.0"
         );
         assert!(discovery.targets["other"].is_empty());
         assert!(discovery.errors.is_empty());
