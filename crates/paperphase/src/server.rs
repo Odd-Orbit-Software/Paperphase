@@ -496,7 +496,7 @@ pub fn run(
                 "/help/updates-guide",
                 get(|| async {
                     asset(
-                        "text/plain; charset=utf-8",
+                        "text/html; charset=utf-8",
                         paperphase::update::status::HELP_GUIDE,
                     )
                 }),

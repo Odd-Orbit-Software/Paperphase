@@ -66,7 +66,7 @@ pub fn router(config: Arc<Installation>) -> Router {
             "/help/updates-guide",
             get(|| async {
                 (
-                    [(header::CONTENT_TYPE, "text/plain; charset=utf-8")],
+                    [(header::CONTENT_TYPE, "text/html; charset=utf-8")],
                     HELP_GUIDE,
                 )
             }),
@@ -85,4 +85,4 @@ pub fn router(config: Arc<Installation>) -> Router {
 }
 
 pub const HELP_HTML: &[u8] = include_bytes!("../../../../web/dist/update-help.html");
-pub const HELP_GUIDE: &[u8] = include_bytes!("../../../../docs/usage/release-updates.md");
+pub const HELP_GUIDE: &[u8] = include_bytes!("../../../../web/dist/update-guide.html");

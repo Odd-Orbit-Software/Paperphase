@@ -231,6 +231,15 @@ fn managed_update_acknowledges_notice_then_activates_and_rolls_back_a_failed_nat
         "http://127.0.0.1:{}/api/update-status",
         managed.installation().status_port
     );
+    let guide_url = helper.replace("/api/update-status", "/help/updates-guide");
+    let guide = managed.client.get(guide_url).send().unwrap();
+    assert_eq!(guide.headers()["content-type"], "text/html; charset=utf-8");
+    assert!(
+        guide
+            .text()
+            .unwrap()
+            .contains("id=\"ssh-status-and-recovery\"")
+    );
     let progress = managed
         .client
         .get(&helper)

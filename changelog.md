@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Serve the local recovery guide as HTML
+
+The build converts the operator guide to responsive HTML. The app and supervisor serve the same artifact. Browser and HTTP tests check the phone layout, headings, commands and content type.
+
 ### Describe the last acknowledged display frame
 
 The renderer provides readable values for the displayed frame. The editor fetches them on demand. The driver restores the description only when it matches the completion receipt. Tests cover a queued layout, QR content and a mismatched receipt.

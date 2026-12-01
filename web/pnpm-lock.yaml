@@ -14,6 +14,9 @@ importers:
       esbuild:
         specifier: 0.28.2
         version: 0.28.2
+      marked:
+        specifier: 17.0.1
+        version: 17.0.1
       typescript:
         specifier: 7.0.2
         version: 7.0.2
@@ -306,6 +309,11 @@ packages:
     engines: {node: '>=18'}
     hasBin: true
 
+  marked@17.0.1:
+    resolution: {integrity: sha512-boeBdiS0ghpWcSwoNm/jJBwdpFaMnZWRzjA6SkUMYb40SVaN1x7mmfGKp0jvexGcx+7y2La5zRZsYFZI6Qpypg==}
+    engines: {node: '>= 20'}
+    hasBin: true
+
   playwright-core@1.65.0:
     resolution: {integrity: sha512-vNSKgH6YqtN7cdT/L334zo0a+YwkrpicyrHJlWWPIm/Q+Nn2SWInil01oT0mbu96U4GgoRtCYQD9CzJQgju+lA==}
     engines: {node: '>=20'}
@@ -493,6 +501,8 @@ snapshots:
       '@esbuild/win32-arm64': 0.28.2
       '@esbuild/win32-ia32': 0.28.2
       '@esbuild/win32-x64': 0.28.2
+
+  marked@17.0.1: {}
 
   playwright-core@1.65.0: {}
 

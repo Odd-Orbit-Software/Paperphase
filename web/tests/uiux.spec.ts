@@ -273,6 +273,15 @@ test('readable displayed values stay with the acknowledged frame during a draft'
   expect((await (await request.get('/api/display-text')).json()).text).toContain('Dinner with friends');
 });
 
+test('full recovery guide fits a phone and offers real headings and copyable commands', async ({page}) => {
+  await page.setViewportSize({width:390,height:844});
+  const response = await page.goto('/help/updates-guide');
+  expect(response?.headers()['content-type']).toContain('text/html');
+  await expect(page.getByRole('heading',{name:'SSH status and recovery'})).toBeVisible();
+  expect(await page.locator('pre code').count()).toBeGreaterThan(0);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(390);
+});
+
 test('design and plugin pickers return keyboard focus to their openers', async ({page}) => {
   await page.route('**/api/plugins', route => route.fulfill({json: {managed: true, supported: true, plugins: []}}));
   await page.route('**/api/plugins/catalog', route => route.fulfill({json: {plugins: []}}));

@@ -52,38 +52,34 @@ Confirm to remove the runtime binding and updater target. Saved source settings
 plugins. Choose **Reinstall** to browse the original repository and restore
 access to those sources.
 
-### Upgrade an existing supervisor for foundation.11
+### Upgrade an existing supervisor for foundation.14
 
-Install the **foundation.11 host** through **Device → Updates** first. Wait
-for the update to finish and reload the editor. If **Device → Plugins** asks
-for a supervisor upgrade, use SSH once. The following commands match the
-managed ARM64 installation at `/home/pmck/paperphase-test`. Run them with
-the updater idle. They only replace the bootstrap supervisor. Fresh installs
-from the foundation.11 bootstrap already include it.
+Install the **foundation.14 host** through **Device → Updates** first. Wait
+for the update to finish and reload the editor. Use SSH on the Pi to install the supervisor with the rollback and storage fixes. The following example uses `/opt/paperphase`. Set `install_dir` to your existing ARM64 installation directory. Wait until the updater is idle. These commands replace the bootstrap supervisor. Fresh installations from the foundation.14 bootstrap already include it.
 
 ```sh
 set -eu
-install_dir=/home/pmck/paperphase-test
+install_dir=/opt/paperphase
 work=$(mktemp -d)
 cd "$work"
-release=https://github.com/Odd-Orbit-Software/Paperphase/releases/download/v0.1.0-foundation.11
+release=https://github.com/Odd-Orbit-Software/Paperphase/releases/download/v0.1.0-foundation.14
 archive=paperphase-bootstrap-aarch64-unknown-linux-gnu.tar.gz
 curl -fL --retry 3 -O "$release/$archive"
 curl -fL --retry 3 -O "$release/SHA256SUMS"
 grep -F "  $archive" SHA256SUMS | sha256sum --check
 tar -xzf "$archive" paperphase/bootstrap/paperphase-update-agent
 agent="$install_dir/bootstrap/paperphase-update-agent"
-sudo install -m 0755 paperphase/bootstrap/paperphase-update-agent "$agent.foundation11-new"
-sudo cp -p --no-clobber "$agent" "$agent.before-foundation11"
+sudo install -m 0755 paperphase/bootstrap/paperphase-update-agent "$agent.foundation14-new"
+sudo cp -p --no-clobber "$agent" "$agent.before-foundation14"
 sudo systemctl stop paperphase.service
-sudo mv -f "$agent.foundation11-new" "$agent"
+sudo mv -f "$agent.foundation14-new" "$agent"
 sudo systemctl start paperphase.service
 systemctl is-active paperphase.service
 ```
 
 Open **Device → Plugins** again. If the upgraded supervisor fails to start,
 before making any plugin changes restore the saved executable with
-`sudo cp -p "$agent.before-foundation11" "$agent"` while the service is
+`sudo cp -p "$agent.before-foundation14" "$agent"` while the service is
 stopped, then start the service. After changing registrations, keep using a
 plugin-aware supervisor so it can recover the active registry.
 
@@ -106,18 +102,18 @@ existing `live/` data preserved:
 
 ```sh
 python3 scripts/configure-updates.py \
-  --output /home/pmck/paperphase-test/installation.json \
-  --root /home/pmck/paperphase-test/managed \
-  --data-dir /home/pmck/paperphase-test/live \
-  --application /home/pmck/paperphase-test/bin/paperphase \
-  --working-dir /home/pmck/paperphase-test \
+  --output /opt/paperphase/installation.json \
+  --root /opt/paperphase/managed \
+  --data-dir /opt/paperphase/live \
+  --application /opt/paperphase/bin/paperphase \
+  --working-dir /opt/paperphase \
   --platform aarch64-unknown-linux-gnu \
-  --bindings /home/pmck/paperphase-test/live/bindings.json \
+  --bindings /opt/paperphase/live/bindings.json \
   --health-url http://127.0.0.1:8080/api/update-health \
   --status-port 8082 \
   -- serve --listen 0.0.0.0:8080 --state-file live/workspace.json \
   --connector-bindings live/bindings.json --display waveshare-v2-partial \
-  --waveshare-vendor-dir /home/pmck/paperphase-test/panel
+  --waveshare-vendor-dir /opt/paperphase/panel
 ```
 
 The script uses the repository's public publisher keys by default and refuses
@@ -151,17 +147,17 @@ SSH path.
 ## SSH status and recovery
 
 ```sh
-/home/pmck/paperphase-test/bootstrap/paperphase-update-agent status \
-  --installation /home/pmck/paperphase-test/installation.json
+/opt/paperphase/bootstrap/paperphase-update-agent status \
+  --installation /opt/paperphase/installation.json
 ```
 
 If automatic rollback reports **Recovery needed**, stop the managed service,
 restore the recorded previous release/data, then restart:
 
 ```sh
-sudo systemctl stop paperphase.service
-/home/pmck/paperphase-test/bootstrap/paperphase-update-agent recover \
-  --installation /home/pmck/paperphase-test/installation.json
+sudo systemctl stop paperphase.service &&
+/opt/paperphase/bootstrap/paperphase-update-agent recover \
+  --installation /opt/paperphase/installation.json &&
 sudo systemctl start paperphase.service
 ```
 
