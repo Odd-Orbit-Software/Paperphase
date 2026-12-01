@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Share atomic replacement for saved records
+
+Both record writers use the same synced temporary-file replacement. Tests exercise rename and post-commit sync failures and both 1 MiB formatting boundaries.
+
 ### Index built-in connector bindings once
 
 The official catalog shares one parsed lookup table. Callers still receive an independent binding for local overrides. Tests check the temperature example, standard plugins and an unknown ID.

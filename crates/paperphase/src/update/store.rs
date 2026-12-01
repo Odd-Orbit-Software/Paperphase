@@ -5,7 +5,6 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::{
     collections::BTreeMap,
     fs::{self, File, OpenOptions},
-    io::Write,
     path::{Path, PathBuf},
 };
 
@@ -366,16 +365,7 @@ pub fn read<T: DeserializeOwned>(path: &Path) -> Result<T> {
 pub fn persist(path: &Path, value: &impl Serialize) -> Result<()> {
     let bytes = serde_json::to_vec_pretty(value)?;
     ensure!(bytes.len() <= 1024 * 1024, "update record exceeds limit");
-    let parent = path
-        .parent()
-        .context("update record needs a parent directory")?;
-    let mut file = tempfile::NamedTempFile::new_in(parent)?;
-    file.write_all(&bytes)?;
-    file.as_file().sync_all()?;
-    file.persist(path).map_err(|e| e.error)?;
-    if let Err(error) = File::open(parent).and_then(|directory| directory.sync_all()) {
-        eprintln!("update record committed; directory sync failed: {error}");
-    }
+    crate::atomic_file::replace(path, &bytes)?;
     Ok(())
 }
 pub fn agent_lock(config: &Installation) -> Result<File> {

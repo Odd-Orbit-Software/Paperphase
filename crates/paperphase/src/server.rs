@@ -124,24 +124,13 @@ fn internal(error: impl std::fmt::Display) -> ApiError {
 }
 
 pub(crate) fn persist(path: &Path, saved: &impl Serialize) -> Result<()> {
-    let bytes = serde_json::to_vec_pretty(saved)?;
+    let mut bytes = serde_json::to_vec_pretty(saved)?;
     ensure!(
         bytes.len() < crate::simulator::MAX_JSON_BYTES,
         "saved state exceeds the 1 MiB reload limit"
     );
-    let parent = path
-        .parent()
-        .context("workspace requires a parent directory")?;
-    let mut temp = tempfile::NamedTempFile::new_in(parent)?;
-    temp.write_all(&bytes)?;
-    temp.write_all(b"\n")?;
-    temp.as_file().sync_all()?;
-    temp.persist(path).map_err(|e| e.error)?;
-    // Rename is the commit point: a later directory-sync failure must not make
-    // memory disagree with the newly committed file.
-    if let Err(error) = File::open(parent).and_then(|file| file.sync_all()) {
-        eprintln!("workspace saved, but directory sync failed: {error}");
-    }
+    bytes.push(b'\n');
+    paperphase::atomic_file::replace(path, &bytes)?;
     Ok(())
 }
 
@@ -998,4 +987,29 @@ async fn refresh(State(app): State<Shared>) -> ApiResult<Json<serde_json::Value>
     scheduling::tick(Arc::clone(&app), true).await?;
     let ws = app.workspace.lock().await;
     Ok(Json(json!({"phase": ws.phase(), "pending": ws.pending})))
+}
+
+#[cfg(test)]
+mod persistence_tests {
+    use super::*;
+    #[test]
+    fn workspace_and_update_record_limits_include_their_respective_formatting() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("state.json");
+        let limit = crate::simulator::MAX_JSON_BYTES;
+        let value = "x".repeat(limit - 3);
+        persist(&path, &value).unwrap();
+        let bytes = std::fs::read(&path).unwrap();
+        assert_eq!(bytes.len(), limit);
+        assert!(bytes.ends_with(b"\n"));
+        let value = value + "x";
+        assert!(persist(&path, &value).is_err());
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
+        paperphase::update::store::persist(&path, &value).unwrap();
+        let bytes = std::fs::read(&path).unwrap();
+        assert_eq!(bytes.len(), limit);
+        assert!(!bytes.ends_with(b"\n"));
+        assert!(paperphase::update::store::persist(&path, &(value + "x")).is_err());
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
+    }
 }
