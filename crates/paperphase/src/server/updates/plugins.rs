@@ -288,7 +288,7 @@ fn discover(
                 },
             );
         }
-        result.push(json!({"id":id,"name":d.name,"description":d.description,"repository":repo,"access":access[&id],"installed":installed,"tag":release.as_ref().map(|r|&r.tag),"review":review,"fingerprint":fingerprint,"official":official}));
+        result.push(json!({"id":id,"name":d.name,"description":d.description,"repository":repo,"access":access[&id],"installed":installed,"lookup_error":matches.errors.get(&id),"tag":release.as_ref().map(|r|&r.tag),"review":review,"fingerprint":fingerprint,"official":official}));
     }
     Ok((result, offers))
 }

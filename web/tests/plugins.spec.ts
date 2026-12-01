@@ -90,3 +90,20 @@ test('an older supervisor links its upgrade instructions', async ({page}) => {
     name: 'Supervisor setup and upgrade instructions'
   })).toHaveAttribute('href', '/help/updates');
 });
+
+test('a failed release lookup and an empty channel keep distinct catalog states', async ({page}) => {
+  await page.route('**/api/plugins', r => r.fulfill({json: {managed: true, supported: true, plugins: []}}));
+  const pluginsOnChannel = [
+    {name: 'Clock', tag: 'v1.0.0'},
+    {name: 'Weather', lookup_error: 'Package metadata unavailable'},
+    {name: 'Transit'}
+  ].map(p => ({id: p.name, official: true, repository, access: 'Works offline', ...p}));
+  await page.route('**/api/plugins/catalog', r => r.fulfill({json: {plugins: pluginsOnChannel}}));
+  await plugins(page);
+  await page.getByRole('button', {name: 'Add plugin', exact: true}).click();
+  const row = (name: string) => page.locator('.plugin-row').filter({has: page.getByRole('heading', {name, exact:true})});
+  await expect(row('Clock').getByRole('button', {name:'Install'})).toBeEnabled();
+  await expect(row('Weather')).toContainText('Package metadata unavailable');
+  await expect(row('Weather').getByRole('button', {name:'Install'})).toBeDisabled();
+  await expect(row('Transit')).toContainText('No release on this channel');
+});

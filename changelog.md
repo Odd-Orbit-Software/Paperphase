@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Show release lookup errors for individual plugins
+
+Catalog rows carry each lookup error through to the editor. A browser fixture checks a failed lookup, an empty channel and an installable release in the same response.
+
 ### Search all bounded release pages
 
 Discovery considers up to 200 published records per repository and removes repeated tags across pages. A regression test puts a higher plugin version on the second page. Advanced update options explain the search limit.

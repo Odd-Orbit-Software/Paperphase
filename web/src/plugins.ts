@@ -9,6 +9,7 @@ type Inventory = {
 type Offer = {
   id: string; name: string; description: string; repository: string; access: string; tag: string | null;
   installed: boolean;
+  lookup_error?: string | null;
   official: boolean;
   fingerprint: string;
   review: string
@@ -211,8 +212,9 @@ export class PluginPanel {
       const row = element('section', '', 'plugin-row');
       const info = element('div', '', 'plugin-info');
       info.append(element('h3', offer.name), element('p', offer.description),
-          element('p', offer.repository + ' · ' + (offer.tag ?? 'No release on this channel'), 'subtle'),
+          element('p', offer.repository + ' · ' + (offer.lookup_error ? 'Release check failed' : (offer.tag ?? 'No release on this channel')), 'subtle'),
           element('p', offer.access, 'plugin-permissions'));
+      if (offer.lookup_error) info.append(element('p', offer.lookup_error + ' Use Check repository to retry.', 'notice error'));
       const actions = element('div', '', 'plugin-actions');
       row.append(info, actions);
       body.append(row);
