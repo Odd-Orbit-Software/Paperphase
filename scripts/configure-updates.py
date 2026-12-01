@@ -53,9 +53,7 @@ def main():
         bindings = json.loads(args.bindings.read_text())
         for binding in bindings['bindings']:
             connector = binding['connector_id']
-            module = Path(binding['wasm'])
-            if not module.is_absolute():
-                module = args.working_dir / module
+            module = args.bindings.parent / binding['wasm']
             if not module.is_file():
                 parser.error(f'Installed module is missing for {connector}')
             targets[connector] = target(LABELS.get(connector, connector),

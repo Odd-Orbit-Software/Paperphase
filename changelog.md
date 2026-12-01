@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Resolve plugin modules beside their bindings
+
+The supervisor setup uses the host’s base directory for relative module paths. The inventory test covers absolute paths and two modules with the same filename.
+
 Current development version: `0.1.0`. The earliest stable stage has not been
 reached; minor-version increments per commit begin after that milestone.
 

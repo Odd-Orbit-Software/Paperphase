@@ -26,17 +26,23 @@ class UpdateConfigurationTests(unittest.TestCase):
                 {'connector_id': 'rss.headlines', 'wasm': str(module),
                  'source_url': 'https://example.invalid/?token=fixture-private-token',
                  'stale_after_secs': 60}]}))
+            entries = json.loads(bindings.read_text())
+            (data / 'plugin.wasm').write_bytes(b'nested-module')
+            entries['bindings'].append({'connector_id': 'nested.plugin', 'wasm': 'plugin.wasm'})
+            bindings.write_text(json.dumps(entries))
             before = (state.read_bytes(), bindings.read_bytes())
             output = root / 'installation.json'
             command = [sys.executable, str(SCRIPT), '--output', str(output),
                        '--root', str(root / 'managed'), '--data-dir', str(data),
-                       '--application', str(app), '--platform', 'x86_64-unknown-linux-gnu', '--bindings', str(bindings),
+                       '--application', str(app), '--working-dir', str(root), '--platform', 'x86_64-unknown-linux-gnu', '--bindings', str(bindings),
                        '--publisher', 'test=' + base64.b64encode(b'x' * 32).decode(),
                        '--', 'serve', '--state-file', str(state)]
             result = subprocess.run(command, capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
             value = json.loads(output.read_text())
-            self.assertEqual(set(value['targets']), {'application', 'rss.headlines'})
+            self.assertEqual(set(value['targets']), {'application', 'rss.headlines', 'nested.plugin'})
+            self.assertEqual(value['targets']['rss.headlines']['baseline'], str(module))
+            self.assertEqual(value['targets']['nested.plugin']['baseline'], str(data / 'plugin.wasm'))
             self.assertNotIn('source_url', value['targets']['rss.headlines'])
             self.assertNotIn('fixture-private-token', output.read_text() + result.stdout)
             self.assertEqual(before, (state.read_bytes(), bindings.read_bytes()))
