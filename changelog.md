@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Explain publisher fingerprint mismatches
+
+An incorrect full fingerprint identifies the field and explains the mismatch. The install control stays disabled until the input matches. The plugin installation test checks both states.
+
 ### Serve the local recovery guide as HTML
 
 The build converts the operator guide to responsive HTML. The app and supervisor serve the same artifact. Browser and HTTP tests check the phone layout, headings, commands and content type.

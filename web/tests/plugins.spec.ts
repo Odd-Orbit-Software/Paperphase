@@ -40,7 +40,12 @@ test('reviews an external plugin and requires its publisher fingerprint', async 
   const install = page.getByRole('button', {name: 'Install', exact: true});
   await expect(page.getByText('Works offline')).toBeVisible();
   await expect(install).toBeDisabled();
-  await page.getByLabel('Enter the fingerprint obtained separately from the publisher').fill(fingerprint);
+  const key = page.getByLabel('Enter the fingerprint obtained separately from the publisher');
+  await key.fill('b'.repeat(64));
+  await expect(key).toHaveAttribute('aria-invalid','true');
+  await expect(page.getByText('Fingerprint does not match', {exact:false})).toBeVisible();
+  await expect(install).toBeDisabled();
+  await key.fill(fingerprint);
   await install.click();
   await page.getByRole('dialog').getByRole('button', {name: 'Install', exact: true}).click();
   await expect.poll(() => installed).toEqual({review: 'reviewed-release', fingerprint});

@@ -244,10 +244,19 @@ export class PluginPanel {
         key = element('input');
         key.autocomplete = 'off';
         key.spellcheck = false;
+        const mismatch = element('small', 'Fingerprint does not match the publisher. Check the value and try again.', 'field-error');
+        mismatch.hidden = true;
+        mismatch.id = 'fingerprint-error-' + offer.id;
+        mismatch.setAttribute('role', 'status');
+        key.setAttribute('aria-describedby', mismatch.id);
         key.oninput = () => {
-          install.disabled = blocked || !offer.tag || key!.value.trim().toLowerCase() !== offer.fingerprint;
+          const value = key!.value.trim().toLowerCase();
+          const invalid = value.length >= offer.fingerprint.length && value !== offer.fingerprint;
+          mismatch.hidden = !invalid;
+          key!.setAttribute('aria-invalid', String(invalid));
+          install.disabled = blocked || !offer.tag || value !== offer.fingerprint;
         };
-        trust.append(key);
+        trust.append(key, mismatch);
         info.append(trust);
       }
       install.className = 'primary';
