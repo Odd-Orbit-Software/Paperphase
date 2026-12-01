@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Keep the plugin slot needed for recovery
+
+A successful plugin replacement or uninstall retains the previous Wasm slot. The supervisor integration test validates its manifest and files after uninstall.
+
 ### Scope destructive commands to the editing surface
 
 Device opens the shared draft directly. Discard confirms changes that are hidden on another surface. Delete and Backspace act only within the canvas or component list. Browser tests cover cancel, confirm, normal deletion and undo.

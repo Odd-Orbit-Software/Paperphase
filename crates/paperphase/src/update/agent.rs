@@ -605,23 +605,6 @@ fn activate(
         Phase::Healthy,
         "Update complete. Your display will resume according to its saved settings.",
     )?;
-    // Only delete a retired managed slot after its replacement passed probation.
-    // Baselines live outside slots and remain operator-owned.
-    if job.target != "application"
-        && let Some(old) = job.previous.as_ref().and_then(|a| a.slots.get(&job.target))
-    {
-        let path = &old.directory;
-        if path.parent() == Some(config.root.join("slots").as_path())
-            && path
-                .file_name()
-                .and_then(|n| n.to_str())
-                .is_some_and(super::store::job_id)
-            && !active.slots.values().any(|slot| slot.directory == *path)
-            && let Err(error) = fs::remove_dir_all(path)
-        {
-            eprintln!("could not clean up retired plugin slot: {error}");
-        }
-    }
     Ok(())
 }
 

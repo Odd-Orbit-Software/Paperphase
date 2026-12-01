@@ -620,6 +620,9 @@ fn third_party_install_pins_contract_across_updates_and_uninstall() {
     assert!(!active.plugins[id].installed);
     assert!(!active.slots.contains_key(id));
     assert_eq!(active.plugins[id].target.trusted_keys, target.trusted_keys);
+    let previous = config.job().unwrap().unwrap().previous.unwrap();
+    let effective = config.effective(&previous).unwrap();
+    effective.check_slot(id, &previous.slots[id]).unwrap();
 }
 
 #[test]
