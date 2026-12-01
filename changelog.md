@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Recover interrupted private-data swaps
+
+Rollback prepares the restored cooldown before displacing live data. It records displaced data at a retryable path and returns it on a failed publish. Filesystem tests cover a broken journal, a failed rename and an interrupted swap.
+
 ### Resolve plugin modules beside their bindings
 
 The supervisor setup uses the host’s base directory for relative module paths. The inventory test covers absolute paths and two modules with the same filename.

@@ -267,31 +267,75 @@ fn restore(config: &Installation, job: &Job) -> Result<()> {
         store::read::<bool>(&complete)?,
         "invalid backup completion marker"
     );
-    let parent = config
+    let pending = config
         .data_dir
+        .with_file_name(format!(".paperphase-rollback-{}", job.id));
+    restore_data(&root.join("data"), &config.data_dir, &pending)
+}
+
+// The pending directory has a stable name across restarts. A completed swap
+// leaves both paths present; an interrupted first rename leaves only pending.
+fn restore_data(backup: &Path, live: &Path, pending: &Path) -> Result<()> {
+    let parent = live
         .parent()
         .context("private state needs a parent directory")?;
+    let directory = File::open(parent)?;
+    if pending.try_exists()? {
+        if live.try_exists()? {
+            archive_displaced(parent, pending)?;
+        } else {
+            fs::rename(pending, live)?;
+        }
+        directory.sync_all()?;
+    }
     let temp = tempfile::Builder::new()
         .prefix(".paperphase-restore-")
         .tempdir_in(parent)?;
     let staged = temp.path().join("data");
-    copy_tree(&root.join("data"), &staged, &mut (1024 * 1024 * 1024))?;
-    if config.data_dir.exists() {
-        // Retain failed-version data privately for operator recovery; never merge it.
-        let failed = tempfile::Builder::new()
-            .prefix(".paperphase-failed-")
-            .tempdir_in(parent)?;
-        let failed_path = failed.keep();
-        fs::remove_dir(&failed_path)?;
-        fs::rename(&config.data_dir, failed_path)?;
-    }
-    // A failed new version must not make rollback forget a recent panel operation.
-    // Keep a conservative cooldown even if that version damaged its journal.
+    copy_tree(backup, &staged, &mut (1024 * 1024 * 1024))?;
     preserve_display_cooldown(&staged)?;
-    fs::rename(staged, &config.data_dir)?;
-    File::open(parent)?.sync_all()?;
+    publish_restore(&staged, live, pending, &directory)?;
+    if pending.try_exists()? {
+        archive_displaced(parent, pending)?;
+        directory.sync_all()?;
+    }
     Ok(())
 }
+
+fn publish_restore(staged: &Path, live: &Path, pending: &Path, directory: &File) -> Result<()> {
+    let displaced = live.try_exists()?;
+    if displaced {
+        fs::rename(live, pending)?;
+    }
+    let publish = || -> Result<()> {
+        if displaced {
+            directory.sync_all()?;
+        }
+        fs::rename(staged, live)?;
+        Ok(())
+    };
+    if let Err(error) = publish() {
+        if displaced {
+            fs::rename(pending, live)
+                .context("could not return displaced data to its live path")?;
+            directory.sync_all()?;
+        }
+        return Err(error);
+    }
+    directory.sync_all()?;
+    Ok(())
+}
+
+fn archive_displaced(parent: &Path, pending: &Path) -> Result<()> {
+    let archive = tempfile::Builder::new()
+        .prefix(".paperphase-failed-")
+        .tempdir_in(parent)?;
+    fs::rename(pending, archive.path().join("data"))?;
+    let path = archive.keep();
+    File::open(path)?.sync_all()?;
+    Ok(())
+}
+
 fn preserve_display_cooldown(path: &Path) -> Result<()> {
     for entry in path.read_dir()? {
         let entry = entry?;
@@ -702,4 +746,42 @@ pub fn recover(path: &Path) -> Result<()> {
         Phase::RolledBack,
         "Previous software and saved data restored. Start the managed service to resume.",
     )
+}
+
+#[cfg(test)]
+mod restore_tests {
+    use super::*;
+    #[test]
+    fn invalid_journal_preserves_live_state_and_interrupted_swap_recovers_on_retry() {
+        let root = tempfile::tempdir().unwrap();
+        let live = root.path().join("live");
+        let backup = root.path().join("backup");
+        let pending = root.path().join("pending");
+        fs::create_dir(&live).unwrap();
+        fs::create_dir(&backup).unwrap();
+        fs::write(live.join("owner"), "current").unwrap();
+        fs::write(backup.join("owner"), "backup").unwrap();
+        let dir = File::open(root.path()).unwrap();
+        assert!(
+            publish_restore(&root.path().join("missing-stage"), &live, &pending, &dir).is_err()
+        );
+        assert_eq!(fs::read_to_string(live.join("owner")).unwrap(), "current");
+        let journal = backup.join("panel.display.json");
+        fs::write(&journal, "{}").unwrap();
+        for interrupted in [false, true] {
+            if interrupted {
+                fs::rename(&live, &pending).unwrap();
+            }
+            assert!(restore_data(&backup, &live, &pending).is_err());
+            assert_eq!(fs::read_to_string(live.join("owner")).unwrap(), "current");
+            assert!(!pending.exists());
+        }
+        fs::write(&journal, r#"{"not_before":42}"#).unwrap();
+        fs::rename(&live, &pending).unwrap();
+        restore_data(&backup, &live, &pending).unwrap();
+        assert_eq!(fs::read_to_string(live.join("owner")).unwrap(), "backup");
+        let restored: serde_json::Value = store::read(&live.join("panel.display.json")).unwrap();
+        assert!(restored["not_before"].as_u64().unwrap() > 42);
+        assert_eq!(fs::read_to_string(journal).unwrap(), r#"{"not_before":42}"#);
+    }
 }
