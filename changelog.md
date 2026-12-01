@@ -9,6 +9,19 @@ Owner accepted the component designer and authorized its commit, merge to
 `main`, and GitHub push. This publication also includes the previously local
 UIUX redesign commit. Foundation version remains `0.1.0`.
 
+### Plugin manager layout
+
+The installed list and catalog now align their rows with the Device panel
+heading. Each row groups its actions and separates them from the next plugin.
+The repository form uses the editor's labeled fields and checkbox spacing.
+On narrow screens the actions move below each plugin, and long URLs and
+publisher fingerprints wrap inside the panel.
+
+Chromium rendered both views at 320, 390, 850 and 1920 pixels. Layout checks
+verified panel padding, row separators, action spacing and horizontal fit.
+The install, publisher fingerprint, uninstall and older-supervisor browser
+tests passed against the rebuilt editor.
+
 ### Foundation.12 release picker ordering
 
 Host and plugin release menus now put the highest semantic version first and

@@ -419,6 +419,32 @@ body.dragging, body.dragging * { cursor: grabbing; user-select: none; }
   .updates-heading, .update-setup, .update-progress, .update-software, .update-advanced { padding: 20px; }
   .update-row { grid-template-columns: minmax(0,1fr); gap: 16px; }
 }
+/* Keep the plugin inventory, repository form and catalog on the same panel gutter. */
+#device-plugins-body { --plugin-gutter: 28px; }
+#device-plugins-body .updates-heading { align-items: center; flex-flow: row wrap; }
+#device-plugins-body .updates-heading h2 { margin: 0; }
+.plugin-body { padding: 0 var(--plugin-gutter); min-width: 0; }
+.plugin-body > :is(p, a, button) { display: block; margin: 20px 0; }
+.plugin-search, .plugin-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.plugin-search { gap: 12px 20px; align-items: end; padding: 20px 0; border-bottom: 1px solid var(--line); }
+.plugin-search > label:first-child { flex: 1 1 230px; max-width: 44ch; }
+#device-plugins-body .plugin-search label { margin: 0; }
+.plugin-search .check { min-height: 40px; }
+.plugin-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 14px 28px; padding: 20px 0; }
+.plugin-row + .plugin-row { border-top: 1px solid var(--line); }
+.plugin-info { display: grid; gap: 6px; min-width: 0; overflow-wrap: anywhere; }
+.plugin-info :is(h3, p) { margin: 0; }
+.plugin-info p { max-width: 75ch; }
+.plugin-info .plugin-permissions { font-size: 13px; }
+.plugin-info label { display: grid; gap: 6px; }
+.plugin-info code { overflow-wrap: anywhere; }
+.plugin-status { font-weight: 600; color: var(--green); }
+@media (max-width: 850px) {
+  #device-plugins-body { --plugin-gutter: 20px; }
+  #device-plugins-body .updates-heading { padding: 20px; }
+  .plugin-row { grid-template-columns: minmax(0, 1fr); }
+  .plugin-search > label:first-child { flex-basis: 100%; max-width: none; }
+}
 .device-navigation button.active { background: var(--selected); color: var(--green); border-color: var(--input-line); }
 .update-progress:focus { outline: 2px solid var(--focus); outline-offset: -2px; }
 .update-help { max-width: 80ch; width: 100%; margin: 36px auto; padding: 0 24px; }

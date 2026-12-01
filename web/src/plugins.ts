@@ -119,19 +119,20 @@ export class PluginPanel {
     const state = this.state;
     const header = element('header', '', 'updates-heading');
     header.append(element('h2', this.browsing ? 'Add plugin' : 'Plugins'));
-    this.root.append(header);
+    const body = element('div', '', 'plugin-body');
+    this.root.append(header, body);
     if (this.error) {
       const msg = element('p', this.error, 'notice error');
       msg.setAttribute('role', 'alert');
-      this.root.append(msg);
+      body.append(msg);
     }
     if (!state) {
-      this.root.append(
+      body.append(
           this.error ? action('Try again', () => void this.open()) : element('p', 'Loading plugins…'));
       return;
     }
     if (!state.managed || !state.supported) {
-      this.root.append(element(
+      body.append(element(
           'p',
           state.managed ? 'Upgrade the update supervisor on this Pi to install or uninstall plugins.' :
                           'Set up the update supervisor to manage plugins on this device.'));
@@ -139,12 +140,12 @@ export class PluginPanel {
       link.href = '/help/updates';
       link.target = '_blank';
       link.rel = 'noopener';
-      this.root.append(link);
+      body.append(link);
       return;
     }
     const blocked = this.busy || this.hooks.blocked();
     if (this.hooks.blocked())
-      this.root.append(element(
+      body.append(element(
           'p', 'Finish the current update or save or discard your draft before changing plugins.',
           'update-advisory'));
     if (!this.browsing) {
@@ -152,21 +153,20 @@ export class PluginPanel {
       add.className = 'primary';
       header.append(add);
       for (const plugin of state.plugins) {
-        const row = element('section', '', 'update-target');
-        row.append(
-            element('h3', plugin.name),
-            element(
-                'p',
-                plugin.repository + ' · ' +
-                    (plugin.installed ? (plugin.version || 'Installed with device') : 'Uninstalled'),
-                'subtle'));
-        if (plugin.installed)
-          row.append(
-              action('Add data source', () => this.hooks.source(plugin.id), blocked),
-              action('Uninstall', () => void this.remove(plugin), blocked));
-        else
-          row.append(action('Reinstall', () => this.browse(plugin.repository), blocked));
-        this.root.append(row);
+        const row = element('section', '', 'plugin-row');
+        const info = element('div', '', 'plugin-info');
+        info.append(element('h3', plugin.name), element('p', plugin.repository + ' · ' +
+            (plugin.installed ? (plugin.version || 'Installed with device') : 'Uninstalled'), 'subtle'));
+        const actions = element('div', '', 'plugin-actions');
+        if (plugin.installed) {
+          const remove = action('Uninstall', () => void this.remove(plugin), blocked);
+          remove.className = 'quiet danger';
+          actions.append(action('Add data source', () => this.hooks.source(plugin.id), blocked), remove);
+        } else {
+          actions.append(action('Reinstall', () => this.browse(plugin.repository), blocked));
+        }
+        row.append(info, actions);
+        body.append(row);
       }
       return;
     }
@@ -175,17 +175,19 @@ export class PluginPanel {
       this.error = '';
       void this.open();
     }, this.busy));
-    const form = element('form', '', 'update-actions');
-    const label = element('label', 'GitHub repository');
+    const form = element('form', '', 'plugin-search');
+    const label = element('label');
+    label.append(element('span', 'GitHub repository'));
     const input = element('input');
     input.value = this.repo;
     input.required = true;
+    input.disabled = this.busy;
     input.placeholder = 'owner/repository';
     input.oninput = () => {
       this.repo = input.value;
     };
     label.append(input);
-    const exp = element('label', 'Include experimental releases');
+    const exp = element('label', 'Include experimental releases', 'check');
     const check = element('input');
     check.type = 'checkbox';
     check.checked = this.hooks.experimental();
@@ -202,18 +204,20 @@ export class PluginPanel {
       e.preventDefault();
       this.browse(input.value.trim());
     };
-    this.root.append(form);
+    body.append(form);
     if (this.offers?.length === 0)
-      this.root.append(element('p', 'No compatible plugins found in this repository.'));
+      body.append(element('p', 'No compatible plugins found in this repository.'));
     for (const offer of this.offers ?? []) {
-      const row = element('section', '', 'update-target');
-      row.append(
-          element('h3', offer.name), element('p', offer.description),
+      const row = element('section', '', 'plugin-row');
+      const info = element('div', '', 'plugin-info');
+      info.append(element('h3', offer.name), element('p', offer.description),
           element('p', offer.repository + ' · ' + (offer.tag ?? 'No release on this channel'), 'subtle'),
-          element('p', offer.access));
+          element('p', offer.access, 'plugin-permissions'));
+      const actions = element('div', '', 'plugin-actions');
+      row.append(info, actions);
+      body.append(row);
       if (offer.installed) {
-        row.append(element('p', 'Installed'));
-        this.root.append(row);
+        actions.append(element('span', 'Installed', 'plugin-status'));
         continue;
       }
       let key: HTMLInputElement|undefined;
@@ -221,7 +225,9 @@ export class PluginPanel {
           'Install', () => void this.install(offer, key?.value ?? ''),
           blocked || !offer.tag || !offer.official);
       if (!offer.official) {
-        row.append(element('p', 'Publisher SHA-256 fingerprint: ' + offer.fingerprint));
+        const fingerprint = element('p', 'Publisher SHA-256 fingerprint ');
+        fingerprint.append(element('code', offer.fingerprint));
+        info.append(fingerprint);
         const trust = element('label', 'Enter the fingerprint obtained separately from the publisher');
         key = element('input');
         key.autocomplete = 'off';
@@ -230,10 +236,10 @@ export class PluginPanel {
           install.disabled = blocked || !offer.tag || key!.value.trim().toLowerCase() !== offer.fingerprint;
         };
         trust.append(key);
-        row.append(trust);
+        info.append(trust);
       }
-      row.append(install);
-      this.root.append(row);
+      install.className = 'primary';
+      actions.append(install);
     }
   }
 }

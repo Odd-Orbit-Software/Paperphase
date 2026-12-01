@@ -35,3 +35,8 @@ designs and layout bindings. Cached plugin data is excluded from rendering
 until reinstall. The update agent advertises plugin management support to its
 child at launch; the editor links to supervisor upgrade instructions on older
 installations.
+
+The installed list and catalog use the Device panel's header and content
+insets. Wide screens place actions beside each plugin. At 850 pixels and
+below, actions move underneath and the repository field takes its own row.
+Long URLs and publisher keys wrap within the plugin details.
