@@ -9,6 +9,19 @@ Owner accepted the component designer and authorized its commit, merge to
 `main`, and GitHub push. This publication also includes the previously local
 UIUX redesign commit. Foundation version remains `0.1.0`.
 
+### Foundation.12 release picker ordering
+
+Host and plugin release menus now put the highest semantic version first and
+select it by default. Numeric prerelease identifiers sort in version order.
+Equal-precedence builds and unversioned tags keep their relative discovery
+order. Unversioned tags appear after versioned choices.
+
+A regression covers foundation.9 through foundation.11, stable and prerelease
+versions, connector-prefixed tags, bare versions, and build metadata. Chromium
+checked the public ARM64 release list against a disposable supervisor and
+selected foundation.11 ahead of foundation.10 and foundation.9. The single-
+target API returned the same order as the all-target check.
+
 ### Foundation.11 plugin installation and removal
 
 Added Device → Plugins for first-time installation from the official catalog or

@@ -4,6 +4,7 @@ use super::{
     store::InstalledTarget,
 };
 use anyhow::{Context, Result, bail, ensure};
+use semver::Version;
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,
@@ -45,6 +46,26 @@ struct GithubAsset {
     name: String,
     size: u64,
     digest: Option<String>,
+}
+
+pub fn tag_version(tag: &str, target: &Target) -> Option<Version> {
+    let value = match target {
+        Target::Plugin { connector_id, .. } => tag
+            .strip_prefix(&format!("plugin-{connector_id}-v"))
+            .or_else(|| tag.strip_prefix('v')),
+        Target::Application { .. } => tag.strip_prefix('v'),
+    }?;
+    Version::parse(value).ok()
+}
+
+/// Put versioned choices first. A stable sort retains discovery order for
+/// equal precedence (including build metadata) and for unversioned releases.
+pub fn sort_for_display(releases: &mut [Release], target: &Target) {
+    releases.sort_by_cached_key(|release| {
+        let version =
+            tag_version(&release.tag, target).or_else(|| Version::parse(&release.tag).ok());
+        std::cmp::Reverse(version.map(|v| (v.major, v.minor, v.patch, v.pre)))
+    });
 }
 
 pub fn asset_name(target: &Target) -> String {

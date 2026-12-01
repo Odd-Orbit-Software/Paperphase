@@ -65,16 +65,6 @@ pub(super) fn ensure_available(config: &Installation) -> Result<()> {
     Ok(())
 }
 
-fn version(tag: &str, target: &Target) -> Option<Version> {
-    let value = match target {
-        Target::Plugin { connector_id, .. } => tag
-            .strip_prefix(&format!("plugin-{connector_id}-v"))
-            .or_else(|| tag.strip_prefix('v')),
-        Target::Application { .. } => tag.strip_prefix('v'),
-    }?;
-    Version::parse(value).ok()
-}
-
 pub(super) fn latest<'a>(
     list: &'a [Release],
     target: &Target,
@@ -82,9 +72,9 @@ pub(super) fn latest<'a>(
 ) -> Option<&'a Release> {
     let first = list.first()?;
     // For opaque third-party tags, GitHub's release ordering is authoritative.
-    let candidate = if version(&first.tag, target).is_some() {
+    let candidate = if releases::tag_version(&first.tag, target).is_some() {
         list.iter()
-            .filter_map(|r| Some((version(&r.tag, target)?, r)))
+            .filter_map(|r| Some((releases::tag_version(&r.tag, target)?, r)))
             .max_by(|a, b| a.0.cmp_precedence(&b.0))?
             .1
     } else {
@@ -95,15 +85,18 @@ pub(super) fn latest<'a>(
             return None;
         }
         if let (Some(old), Some(new)) = (
-            version(&old.release, target).or_else(|| Version::parse(&old.version).ok()),
-            version(&candidate.tag, target),
+            releases::tag_version(&old.release, target)
+                .or_else(|| Version::parse(&old.version).ok()),
+            releases::tag_version(&candidate.tag, target),
         ) && !new.cmp_precedence(&old).is_gt()
         {
             return None;
         }
         // An installed private/experimental tag missing from this channel has
         // no reliable ordering relative to an opaque tag. Leave it for review.
-        if version(&candidate.tag, target).is_none() && !list.iter().any(|r| r.tag == old.release) {
+        if releases::tag_version(&candidate.tag, target).is_none()
+            && !list.iter().any(|r| r.tag == old.release)
+        {
             return None;
         }
     }
@@ -283,6 +276,62 @@ mod tests {
             },
         }
     }
+    #[test]
+    fn release_choices_sort_by_semver_for_hosts_and_plugins() {
+        let host = Target::Application {
+            platform: "aarch64-unknown-linux-gnu".into(),
+        };
+        let plugin = Target::Plugin {
+            connector_id: "qr.code".into(),
+            abi: package::PLUGIN_ABI.into(),
+        };
+        for (target, input, expected) in [
+            (
+                host,
+                vec![
+                    "v0.1.0-foundation.9",
+                    "v0.1.0-foundation.11",
+                    "v0.1.0-foundation.2",
+                    "v0.1.0",
+                    "v0.1.0-foundation.10",
+                ],
+                vec![
+                    "v0.1.0",
+                    "v0.1.0-foundation.11",
+                    "v0.1.0-foundation.10",
+                    "v0.1.0-foundation.9",
+                    "v0.1.0-foundation.2",
+                ],
+            ),
+            (
+                plugin,
+                vec![
+                    "nightly",
+                    "plugin-qr.code-v1.2.0",
+                    "1.10.0+z",
+                    "plugin-qr.code-v1.10.0+a",
+                    "snapshot",
+                    "plugin-qr.code-v1.10.0-rc.2",
+                ],
+                vec![
+                    "1.10.0+z",
+                    "plugin-qr.code-v1.10.0+a",
+                    "plugin-qr.code-v1.10.0-rc.2",
+                    "plugin-qr.code-v1.2.0",
+                    "nightly",
+                    "snapshot",
+                ],
+            ),
+        ] {
+            let mut list: Vec<_> = input.into_iter().map(release).collect();
+            releases::sort_for_display(&mut list, &target);
+            assert_eq!(
+                list.iter().map(|r| r.tag.as_str()).collect::<Vec<_>>(),
+                expected
+            );
+        }
+    }
+
     #[test]
     fn batch_pins_newest_skips_installed_and_continues_only_after_health() {
         let temp = tempfile::tempdir().unwrap();

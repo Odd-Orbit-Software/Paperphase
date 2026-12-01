@@ -120,7 +120,11 @@ pub(super) async fn check(
     if request.target == "all" && request.release_url.is_none() {
         let targets = service.config.targets.clone();
         let result = tokio::task::spawn_blocking(move || {
-            releases::check_many(&targets, request.experimental)
+            let mut result = releases::check_many(&targets, request.experimental)?;
+            for (id, list) in &mut result.targets {
+                releases::sort_for_display(list, &targets[id].target);
+            }
+            Ok::<_, anyhow::Error>(result)
         })
         .await
         .map_err(internal)?
@@ -140,7 +144,9 @@ pub(super) async fn check(
         .transpose()
         .map_err(invalid)?;
     let result = tokio::task::spawn_blocking(move || {
-        releases::check(&target, request.experimental, tag.as_deref())
+        let mut list = releases::check(&target, request.experimental, tag.as_deref())?;
+        releases::sort_for_display(&mut list, &target.target);
+        Ok::<_, anyhow::Error>(list)
     })
     .await
     .map_err(internal)?

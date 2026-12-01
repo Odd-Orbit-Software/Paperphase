@@ -37,7 +37,10 @@ Release discovery groups installed targets by configured repository. It reads
 or reaches the end of the list. A busy plugin therefore cannot hide the app
 or another plugin after a single page. Checks stop after 200 records and direct
 the owner to a release URL for older results. Each installer still verifies the
-signed repository, tag and target identity before activation.
+signed repository, tag and target identity before activation. In the editor,
+release choices are sorted by descending semantic version. This also selects
+the highest version by default. Tags with equal precedence retain their
+discovery order, as do unversioned tags shown at the end.
 
 The publisher compares each draft asset's GitHub digest with its local SHA-256
 before making a pre-release visible to update discovery.
