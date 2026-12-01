@@ -45,6 +45,7 @@ export class PluginPanel {
   private state?: Inventory;
   private offers?: Offer[];
   private browsing = false;
+  private returnPlugin = '';
   private repo = official;
   private busy = false;
   private error = '';
@@ -72,7 +73,8 @@ export class PluginPanel {
       this.render();
     }
   }
-  private browse(repo: string) {
+  private browse(repo: string, plugin = '') {
+    if (!this.browsing) this.returnPlugin = plugin;
     this.repo = repo;
     this.browsing = true;
     this.offers = undefined;
@@ -80,6 +82,8 @@ export class PluginPanel {
       const result = await this.hooks.api<{plugins: Offer[]}>(
           '/api/plugins/catalog', post({repository: repo, experimental: this.hooks.experimental()}));
       this.offers = result.plugins;
+    }).then(() => {
+      if (this.browsing && !this.root.closest('[hidden]')) this.root.querySelector<HTMLInputElement>('.plugin-search input')?.focus();
     });
   }
   private async install(offer: Offer, fingerprint: string) {
@@ -164,7 +168,9 @@ export class PluginPanel {
           remove.className = 'quiet danger';
           actions.append(action('Add data source', () => this.hooks.source(plugin.id), blocked), remove);
         } else {
-          actions.append(action('Reinstall', () => this.browse(plugin.repository), blocked));
+          const reinstall = action('Reinstall', () => this.browse(plugin.repository, plugin.id), blocked);
+          reinstall.dataset.plugin = plugin.id;
+          actions.append(reinstall);
         }
         row.append(info, actions);
         body.append(row);
@@ -174,7 +180,11 @@ export class PluginPanel {
     header.append(action('Installed plugins', () => {
       this.browsing = false;
       this.error = '';
-      void this.open();
+      void this.open().then(() => {
+        if (this.root.closest('[hidden]')) return;
+        const origin = this.returnPlugin ? `[data-plugin="${CSS.escape(this.returnPlugin)}"]` : 'header button';
+        this.root.querySelector<HTMLButtonElement>(origin)?.focus();
+      });
     }, this.busy));
     const form = element('form', '', 'plugin-search');
     const label = element('label');

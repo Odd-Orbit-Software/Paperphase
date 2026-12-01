@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Restore keyboard focus across editor views
+
+Source, plugin and design views focus their entry controls and return focus on exit. Owners can switch away from pristine source forms. Browser checks cover switching, dirty-form protection and cancellation.
+
 ### Keep Device browsing out of layout editing
 
 Checking software and settings preserves the saved display view. Changing a refresh setting starts its draft. The browser test follows both paths.

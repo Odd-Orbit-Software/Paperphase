@@ -158,6 +158,10 @@ function showPage(page: Page) {
   if (currentPage === 'sources' && page !== 'sources' && (connectionBusy || connectionDirty())) {
     connectionNotice('Save or discard your form before leaving data sources.'); return false;
   }
+  if (currentPage === 'sources' && page !== 'sources') {
+    connectionDraft = undefined; connectionBaseline = ''; connectionConflict = false;
+    googleView = false; choosingSource = false;
+  }
   currentPage = page; closePicker();
   $('display-workspace').hidden = page === 'sources' || page === 'about' || page === 'designs';
   $('display-page').hidden = page !== 'display' && page !== 'designer';
@@ -1515,6 +1519,7 @@ void start();
 
 let connectorDefinitions: ConnectorDefinition[] = [];
 let definitionsAvailable = false;
+let designOrigin: HTMLElement | null = null;
 let connectionStore: Connections = { revision: 0, connections: [], execution: 'settings_only' };
 let connectionDraft: Connection | undefined;
 let connectionBaseline = '';
@@ -1530,12 +1535,15 @@ function connectionNotice(message: unknown = '', error = false) {
 function connectionButtons() {
   const save = $('connection-save') as HTMLButtonElement | null;
   if (save) save.disabled = connectionBusy || connectionConflict || (!connectionIsNew && !connectionDirty());
-  button('connection-new').disabled = connectionBusy || !!connectionDraft || !definitionsAvailable || !connectorDefinitions.length;
+  button('connection-new').disabled = connectionBusy || connectionDirty() || !definitionsAvailable || !connectorDefinitions.length;
   button('connections-close').disabled = connectionBusy;
-  button('google-open').disabled = connectionBusy || !!connectionDraft;
+  button('google-open').disabled = connectionBusy || connectionDirty();
   $('connection-properties').inert = connectionBusy;
   $('connections-list').inert = connectionBusy;
-  const google = document.getElementById('google-accounts'); if (google) google.inert = connectionBusy || !!connectionDraft;
+  for (const item of $('connections-list').querySelectorAll<HTMLButtonElement>('[data-connector]')) {
+    item.disabled = connectionDirty() || !definitionsAvailable || !connectorDefinitions.some(d=>d.id===item.dataset.connector);
+  }
+  const google = document.getElementById('google-accounts'); if (google) google.inert = connectionBusy || connectionDirty();
 }
 async function loadConnections() {
   const [definitions, store, google] = await Promise.allSettled([api<{ connectors: ConnectorDefinition[] }>('/api/connectors'), api<Connections>('/api/connections'), api<GoogleStatus>('/api/google')]);
@@ -1554,7 +1562,8 @@ async function loadConnections() {
   }
 }
 function showGoogle() {
-  if (connectionDraft || connectionBusy) return;
+  if (connectionDirty() || connectionBusy) return;
+  connectionDraft = undefined; connectionConflict = false;
   choosingSource = false; googleView = true; renderGoogleAccounts(); renderConnections();
   $('google-panel').querySelector<HTMLElement>('h2')?.focus();
 }
@@ -1566,7 +1575,7 @@ function chooseCalendar(account: GoogleAccount) {
 }
 function renderGoogleAccounts() {
   const parent = node('section', 'google-accounts'); parent.id = 'google-accounts'; $('google-panel').replaceChildren(parent);
-  const back=node('button','small google-back','Back to data sources');back.type='button';back.onclick=()=>{googleView=false;renderConnections();button('connection-new').focus();};parent.append(back);
+  const back=node('button','small google-back','Back to data sources');back.type='button';back.onclick=()=>{googleView=false;renderConnections();button('google-open').focus();};parent.append(back);
   const title = node('h2', '', 'Google accounts'); title.tabIndex = -1; parent.append(title);
   parent.append(node('p', '', 'Bring your upcoming events to Paperphase. Connect an account, then choose which calendar to show.'));
   const status = googleStatus;
@@ -1654,17 +1663,19 @@ async function linkGoogle(label: string, mode: 'shared' | 'private' = 'shared', 
   } catch (error) { connectionNotice(error, true); connectionBusy = false; connectionButtons(); }
 }
 function beginConnection(connection?: Connection, chosenDefinition?: ConnectorDefinition) {
-  if (connectionDraft || connectionBusy) return;
+  if (connectionDirty() || connectionBusy) return;
+  connectionDraft = undefined; connectionConflict = false;
   const definition = chosenDefinition;
-  if (!connection && !definition) { choosingSource = true; googleView = false; renderConnections(); return; }
+  if (!connection && !definition) { choosingSource = true; googleView = false; renderConnections(); $('connection-properties').querySelector<HTMLButtonElement>('.service-choice')?.focus(); return; }
   if (!connection && definition?.id === 'calendar.google' && !googleStatus?.accounts.length) { pendingCalendar = true; showGoogle(); return; }
   choosingSource = false; googleView = false; pendingCalendar = false;
   connectionIsNew = !connection;
   connectionDraft = connection ? clone(connection) : newConnection(definition!);
   // Treat setting IDs as literal keys, including names inherited by plain objects.
   connectionDraft.settings = Object.assign(Object.create(null), connectionDraft.settings);
-  connectionBaseline = connection ? JSON.stringify(connectionDraft) : '';
+  connectionBaseline = JSON.stringify(connectionDraft);
   connectionConflict = false; connectionNotice(); renderConnections();
+  $('connection-form').querySelector<HTMLElement>('select,input')?.focus();
 }
 function renderServicePicker(parent: HTMLElement) {
   const picker = node('div', 'service-picker'); parent.append(picker);
@@ -1690,13 +1701,13 @@ function renderConnections() { retainFocus($('connections-dialog'), buildConnect
 function buildConnections() {
   $('google-panel').hidden = !googleView; $('connection-properties').hidden = googleView;
   $('google-panel').parentElement!.classList.toggle('google-view',googleView);
-  button('google-open').disabled = !!connectionDraft || connectionBusy;
+  button('google-open').disabled = connectionDirty() || connectionBusy;
   const list = $('connections-list'); list.replaceChildren();
   for (const connection of connectionStore.connections) {
     const item = node('button', `connection-item ${connectionDraft?.id === connection.id ? 'selected' : ''}`);
     item.setAttribute('aria-label', `Configure ${connection.label}`); item.dataset.focus = connection.id;
     item.append(node('strong', '', connection.label), node('small', '', `${!connection.enabled ? 'Paused' : connection.fetch?.status === 'settings_only' ? 'Plugin not loaded' : connection.fetch?.status === 'fetching' ? 'Fetching' : 'Enabled'} · ${connection.poll_interval_secs >= 60 && connection.poll_interval_secs % 60 === 0 ? `${connection.poll_interval_secs / 60} min` : `${connection.poll_interval_secs} s`}`));
-    item.disabled = !!connectionDraft || !connectorDefinitions.some(d=>d.id===connection.connector_id);
+    item.dataset.connector = connection.connector_id;
     item.onclick = () => beginConnection(connection);
     list.append(item);
     if (connection.fetch) {
@@ -1853,7 +1864,10 @@ function buildConnections() {
     connectionDraft = undefined; connectionBaseline = ''; connectionConflict = false;
     $('connection-properties').replaceChildren(); connectionBusy = true; connectionButtons();
     try { await loadConnections(); connectionNotice(); } catch (error) { connectionNotice(error, true); }
-    finally { connectionBusy = false; connectionButtons(); }
+    finally {
+      connectionBusy = false; connectionButtons();
+      ($('connections-list').querySelector<HTMLElement>(`[data-focus="${CSS.escape(current.id)}"]`) ?? button('connection-new')).focus();
+    }
   };
   const save = node('button', 'primary', 'Save connection'); save.type = 'submit'; save.id = 'connection-save'; actions.append(discard, save);
   if (!connectionIsNew) {
@@ -1919,6 +1933,7 @@ async function writeConnection(remove: boolean) {
 async function openConnections() {
   if (!saved || saving) return;
   if (!showPage('sources')) return;
+  $('connections-title').tabIndex = -1; $('connections-title').focus();
   if (connectionDraft) return;
   connectionNotice('Loading data sources…'); connectionBusy = true; connectionButtons();
   try { await loadConnections(); connectionNotice(); } catch (error) { connectionNotice(`Could not load data sources. ${String(error)} Return to Display and try again.`, true); }
@@ -1931,6 +1946,7 @@ function closeConnections(event?: Event) {
   if (connectionBusy || connectionDirty()) { event?.preventDefault(); connectionNotice('Save or discard your form before closing connections.'); return; }
   connectionDraft = undefined; connectionBaseline = ''; $('connection-properties').replaceChildren(); googleView = false; choosingSource = false; showPage('display');
   if (active()) renderInspector();
+  button('connections-open').focus();
 }
 button('connections-close').onclick = () => closeConnections();
 connectionDialog().addEventListener('cancel', event => closeConnections(event));
@@ -1983,7 +1999,9 @@ async function loadDesignLibrary() {
 }
 async function openDesignLibrary() {
   if (!saved || designSession) return;
+  designOrigin = document.activeElement as HTMLElement;
   if (!showPage('designs')) return;
+  $('design-library-title').focus();
   renderDesignLibrary();
   try { await loadDesignLibrary(); renderDesignLibrary(); }
   catch (error) { $('design-library-notice').textContent=`Could not load saved designs. ${String(error)} Use Reload designs to try again.`; }
@@ -2167,7 +2185,7 @@ button('design-place').onclick=placeDesign;
 button('designs-main').onclick=()=>{void openDesignLibrary();};
 button('designs-open').onclick=()=>{void openDesignLibrary();};
 button('custom-design-new').onclick=()=>{void openDesignLibrary();};
-button('design-library-back').onclick=()=>showPage('display');
+button('design-library-back').onclick=()=>{showPage('display'); (designOrigin?.isConnected && designOrigin.offsetParent ? designOrigin : button('designs-main')).focus();};
 button('design-library-reload').onclick=async()=>{try{await loadDesignLibrary();$('design-library-notice').textContent='Design library reloaded. Your current component edits are kept.';renderDesignLibrary();}catch(error){$('design-library-notice').textContent=String(error);}};
 button('design-library-retry').onclick=async()=>{try{await loadDesignLibrary();if(designSession)designSession.libraryConflict=false;render(false);notice('Design library reloaded. You can save your draft again.');}catch(error){notice(error,true);}};
 button('design-fit').onclick=()=>{if(designSession){designSession.recordFit=capture();designSession.automatic=true;designSession.needsFit=true;designSession.fixedWidth=undefined;queuePreview();}};

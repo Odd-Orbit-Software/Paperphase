@@ -229,6 +229,22 @@ test('retry restores the open source list', async ({page}) => {
   await expect(bench).toBeEnabled();
 });
 
+test('pristine source forms allow switching and restore focus on discard', async ({page}) => {
+  await page.goto('/');
+  await page.getByRole('button',{name:'Data sources',exact:true}).click();
+  const bench = page.getByRole('button',{name:'Configure Bench sensor'});
+  await bench.click();
+  const field = page.getByLabel('Connection name',{exact:true});
+  await expect(field).toBeFocused();
+  const weather = page.getByRole('button',{name:'Configure Dublin forecast'});
+  await weather.click();
+  await expect(field).toHaveValue('Dublin forecast');
+  await field.fill('Unsaved forecast');
+  await expect(bench).toBeDisabled();
+  await page.getByRole('button',{name:'Discard form'}).click();
+  await expect(weather).toBeFocused();
+});
+
 test('checking Device keeps On display selected until a setting changes', async ({page}) => {
   await page.goto('/');
   await page.getByRole('button',{name:'Device',exact:true}).click();
@@ -241,4 +257,23 @@ test('checking Device keeps On display selected until a setting changes', async 
   await page.locator('#device-settings-body details summary').first().click();
   await page.getByRole('checkbox',{name:'Enable quiet hours'}).check();
   await expect(page.getByRole('button',{name:'Save to display'})).toBeEnabled();
+});
+
+test('design and plugin pickers return keyboard focus to their openers', async ({page}) => {
+  await page.route('**/api/plugins', route => route.fulfill({json: {managed: true, supported: true, plugins: []}}));
+  await page.route('**/api/plugins/catalog', route => route.fulfill({json: {plugins: []}}));
+  await page.goto('/');
+  const designs = page.getByRole('button', {name:'Component designs', exact:true});
+  await designs.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', {name:'Component designs', exact:true})).toBeFocused();
+  await page.getByRole('button', {name:'Back to display', exact:true}).press('Enter');
+  await expect(designs).toBeFocused();
+  await page.getByRole('button', {name:'Device', exact:true}).click();
+  await page.getByRole('button', {name:'Plugins', exact:true}).click();
+  const add = page.getByRole('button', {name:'Add plugin', exact:true});
+  await add.press('Enter');
+  await expect(page.getByLabel('GitHub repository')).toBeFocused();
+  await page.getByRole('button', {name:'Installed plugins', exact:true}).press('Enter');
+  await expect(add).toBeFocused();
 });
