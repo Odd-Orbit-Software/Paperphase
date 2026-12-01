@@ -102,6 +102,30 @@ impl Server {
     }
 }
 
+#[test]
+fn matching_poll_token_omits_layout_and_stale_clients_receive_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("workspace.json");
+    let server = Server::start(&path);
+    let full = server.state();
+    let poll = |token: &str| -> Value {
+        server
+            .client
+            .get(format!("{}/api/state", server.url))
+            .header("x-paperphase-workspace", token)
+            .send()
+            .unwrap()
+            .json()
+            .unwrap()
+    };
+    let small = poll(full["workspace_token"].as_str().unwrap());
+    assert!(small.get("layout").is_none() && small.get("refresh_settings").is_none());
+    assert_eq!(small["revision"], full["revision"]);
+    assert!(small.get("frame_id").is_some());
+    assert!(small.to_string().len() < full.to_string().len());
+    assert_eq!(poll("previous-boot:1")["layout"], full["layout"]);
+}
+
 fn connection_request(revision: u64) -> Value {
     json!({"base_revision":revision,"connector_id":"demo.weather","label":"Home","enabled":true,"poll_interval_secs":300,"settings":{"location":"Dublin","test_secret":"session-private-value"}})
 }

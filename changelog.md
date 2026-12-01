@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Skip unchanged layouts during editor polling
+
+The editor sends a process and revision token with its state poll. The host includes the layout on a cache miss, while clients without a token keep receiving the full state. The API regression checks both responses.
+
 ### Show release lookup errors for individual plugins
 
 Catalog rows carry each lookup error through to the editor. A browser fixture checks a failed lookup, an empty channel and an installable release in the same response.

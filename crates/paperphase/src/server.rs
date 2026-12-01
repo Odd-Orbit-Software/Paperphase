@@ -771,10 +771,15 @@ async fn same_origin(State(app): State<Shared>, request: Request, next: Next) ->
     response
 }
 
-async fn state(State(app): State<Shared>) -> Json<serde_json::Value> {
+async fn state(State(app): State<Shared>, headers: header::HeaderMap) -> Json<serde_json::Value> {
     let ws = app.workspace.lock().await;
-    Json(json!({
-        "software_generation":app.updates.as_ref().map(|u|u.generation), "revision": ws.saved.revision, "layout": ws.saved.layout, "refresh_settings": ws.saved.refresh_settings,
+    let token = format!("{}:{}", app.boot_id, ws.saved.revision);
+    let unchanged = headers
+        .get("x-paperphase-workspace")
+        .and_then(|v| v.to_str().ok())
+        == Some(&token);
+    let mut value = json!({
+        "workspace_token":token, "software_generation":app.updates.as_ref().map(|u|u.generation), "revision": ws.saved.revision,
         "displayed_revision": ws.displayed_revision,
         "updating":ws.maintenance.is_some()||app.updates.as_ref().is_some_and(|s|s.holding_startup()),
         "displayed_page": ws.rotations.shown_page(), "rotation_epoch": ws.rotations.epoch(), "rotations": ws.rotations.status(&ws.saved.layout, tokio::time::Instant::now(), (app.clock)()),
@@ -787,7 +792,12 @@ async fn state(State(app): State<Shared>) -> Json<serde_json::Value> {
             "wait_ms": ws.controller.ready_at(&ws.saved.refresh_settings.policy, tokio::time::Instant::now()).saturating_duration_since(tokio::time::Instant::now()).as_millis()},
         "data_revision": app.data_epoch.load(Ordering::SeqCst),
         "mode": if app.driver.is_physical(){"physical"}else{"simulated"}, "display_frame_available":ws.display_frame_available,"display_warning":ws.display_warning, "addresses": app.addresses, "fixture_data": !app.snapshots.snapshots.is_empty(), "connector_execution": app.executors.is_some(),
-    }))
+    });
+    if !unchanged {
+        value["layout"] = json!(ws.saved.layout);
+        value["refresh_settings"] = json!(ws.saved.refresh_settings);
+    }
+    Json(value)
 }
 
 async fn display(State(app): State<Shared>) -> Response {

@@ -129,6 +129,12 @@ LAN address or a conventional Ethernet/Wi-Fi interface. Its tooltip lists all
 discovered addresses. Loss of service marks the header unavailable, preserves
 the draft, and disables Save until polling reconnects.
 
+Each full state response includes a token for the service process and workspace
+revision. The editor sends it in the `X-Paperphase-Workspace` header on the next
+poll. A matching token omits the saved layout and refresh settings. A revision
+change or service restart returns them in the same response. Clients that omit
+the header always receive full state.
+
 ## Scope and validation
 
 The fixtures are fixed at startup. The [clock and refresh layer](clock-and-refresh.md)

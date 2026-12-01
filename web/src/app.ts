@@ -10,7 +10,7 @@ type Operation = { mode: 'partial' | 'full'; reason: string; region: Rect; revis
 type RefreshStatus = { profile: { id: string; partial?: boolean; scheduled_full?: boolean; max_partials: number; max_full_age_secs: number; max_partial_area_percent: number; min_interval_ms: number }; active: Operation | null; last_completed: Operation | null; partial_count: number; baseline_known: boolean; failures: number; wait_ms: number };
 type RefreshSettings = { policy: Policy; quiet_hours: { timezone: string; start: string; end: string } | null };
 type RotationStatus = { component_id:string; shown_member:string|null; candidate_member:string; paused:boolean; count:number; next_in_ms:number|null };
-type Workspace = { software_generation?:number|null; displayed_page?: string|null; updating?:boolean; rotation_epoch?:number; rotations?:RotationStatus[]; mode?:'simulated'|'physical'; display_frame_available?:boolean; display_warning?:string|null; clock_fixed: boolean; refresh: RefreshStatus; last_error: string | null; revision: number; displayed_revision: number; data_revision: number; frame_id: string; clock_now: number; pending: boolean; phase: string; layout: Layout; refresh_settings: RefreshSettings; addresses: string[]; connector_execution: boolean; fixture_data: boolean };
+type Workspace = { workspace_token?: string; software_generation?:number|null; displayed_page?: string|null; updating?:boolean; rotation_epoch?:number; rotations?:RotationStatus[]; mode?:'simulated'|'physical'; display_frame_available?:boolean; display_warning?:string|null; clock_fixed: boolean; refresh: RefreshStatus; last_error: string | null; revision: number; displayed_revision: number; data_revision: number; frame_id: string; clock_now: number; pending: boolean; phase: string; layout: Layout; refresh_settings: RefreshSettings; addresses: string[]; connector_execution: boolean; fixture_data: boolean };
 type EditState = { layout: Layout; settings: RefreshSettings; design?: {source?:string;automatic:boolean;fixedWidth?:number;startingPoint?:string} };
 type Dataset = { connection_id: string; connection_label?: string; dataset_id: string; fields: { id: string; kind: string; unit?: string }[]; rows: number; stale: boolean };
 type Report = { id: string; state: string; warnings: string[]; blocks: BlockPlacement[] };
@@ -1239,7 +1239,7 @@ async function save() {
   saving = true; render(false); notice();
   try {
     const result = await api<{ revision: number; phase: string }>('/api/layout', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ base_revision: saved.revision, layout: draft, refresh_settings: draftSettings }) });
-    saved = { ...saved, revision: result.revision, layout: clone(draft), refresh_settings: clone(draftSettings), phase: result.phase };
+    saved = { ...saved, workspace_token: undefined, revision: result.revision, layout: clone(draft), refresh_settings: clone(draftSettings), phase: result.phase };
     currentPage = 'display'; showPage('display'); editing = false; viewingDraft = false; selected = null; contentMode = false; selectedElement = null; undo = []; redo = [];
     ++previewSequence; previewAbort?.abort(); window.clearTimeout(previewTimer);
     notice(result.phase === 'paused' ? 'Saved. Display updates are paused for quiet hours.' : result.phase === 'pending' ? 'Saved. A display update is pending.' : result.phase === 'refreshing' ? 'Saved. The simulator is refreshing.' : 'Saved. The display is already up to date.');
@@ -1369,8 +1369,13 @@ async function poll() {
   if (saving || drag || pollingWorkspace) return;
   pollingWorkspace = true;
   try {
-    const current = await api<Workspace>('/api/state');
-    if (saving || drag) return;
+    const base = saved;
+    type PollState = Omit<Workspace, 'layout'|'refresh_settings'> & Partial<Pick<Workspace, 'layout'|'refresh_settings'>>;
+    const update = await api<PollState>('/api/state', {
+      headers: base.workspace_token ? {'X-Paperphase-Workspace': base.workspace_token} : {}
+    });
+    if (saving || drag || saved !== base) return;
+    const current: Workspace = {...base, ...update};
     if(current.software_generation!==saved.software_generation){
       await loadMetadata(); saved.software_generation=current.software_generation;
       if(currentPage==='device'&&deviceView==='plugins')void pluginPanel.open();
@@ -1389,7 +1394,7 @@ async function poll() {
     const dataChanged = current.data_revision !== saved.data_revision || current.frame_id.split('-').slice(0, -1).join('-') !== saved.frame_id.split('-').slice(0, -1).join('-');
     if (dataChanged) {
       const updated = await api<Dataset[]>('/api/catalog');
-      if (saving || drag) return;
+      if (saving || drag || saved !== base) return;
       const changedSchema = JSON.stringify(updated.map(d => [d.connection_id, d.connection_label, d.dataset_id, d.fields])) !== JSON.stringify(bindingCatalog().map(d => [d.connection_id, d.connection_label, d.dataset_id, d.fields]));
       catalog = updated;
       if (editing && viewingDraft) queuePreview();
@@ -1403,11 +1408,17 @@ async function poll() {
     const changed = updateLockChanged || rotationChanged || !connected || current.revision !== saved.revision || current.frame_id !== saved.frame_id || current.displayed_revision !== saved.displayed_revision || current.phase !== saved.phase;
     connected = true;
     if (editing) {
-      if (current.revision !== saved.revision && !conflict) { conflict = true; notice('A newer layout was saved in another tab. Your draft is retained. Discard to load the newer layout.', true); }
+      if ((current.revision !== saved.revision || (update.layout && (!equal(current.layout, saved.layout) || !equal(current.refresh_settings, saved.refresh_settings)))) && !conflict) { conflict = true; notice('A newer layout was saved in another tab. Your draft is retained. Discard to load the newer layout.', true); }
       saved.phase = current.phase; saved.displayed_revision = current.displayed_revision; saved.frame_id = current.frame_id; saved.clock_now = current.clock_now; saved.clock_fixed = current.clock_fixed; saved.data_revision = current.data_revision;
       saved.refresh = current.refresh; saved.last_error = current.last_error;
       saved.connector_execution = current.connector_execution; saved.fixture_data = current.fixture_data;
-    } else { saved = current; draft = clone(current.layout); draftSettings = clone(current.refresh_settings); }
+    } else {
+      saved = current;
+      if (update.layout) {
+        draft = clone(current.layout);
+        draftSettings = clone(current.refresh_settings);
+      }
+    }
     if (!viewingDraft && displayedFrame !== current.frame_id) { displayedFrame = current.frame_id; setDisplayedImage(true); }
     const minute = Math.floor(current.clock_now / 60);
     if (editing && viewingDraft && minute !== draftMinute && draft.components.some(c => c.blocks.some(b => b.source.kind === 'clock'))) { draftMinute = minute; queuePreview(); }
