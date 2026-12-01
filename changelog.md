@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Index built-in connector bindings once
+
+The official catalog shares one parsed lookup table. Callers still receive an independent binding for local overrides. Tests check the temperature example, standard plugins and an unknown ID.
+
 ### Skip unchanged layouts during editor polling
 
 The editor sends a process and revision token with its state poll. The host includes the layout on a cache miss, while clients without a token keep receiving the full state. The API regression checks both responses.

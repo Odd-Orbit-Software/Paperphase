@@ -128,21 +128,28 @@ impl Installation {
     }
 }
 pub fn official_binding(id: &str) -> Option<serde_json::Value> {
-    if id == "example.temperature" {
-        let demo: serde_json::Value = serde_json::from_str(include_str!(
-            "../../../../examples/simulator/temperature-bindings.example.json"
-        ))
-        .ok()?;
-        return demo["bindings"].get(0).cloned();
-    }
-
-    let builtin: serde_json::Value =
-        serde_json::from_str(include_str!("../../../../plugins/bindings.example.json")).ok()?;
-    builtin["bindings"]
-        .as_array()?
-        .iter()
-        .find(|r| r["connector_id"] == id)
-        .cloned()
+    use std::{collections::BTreeMap, sync::LazyLock};
+    static BINDINGS: LazyLock<BTreeMap<String, serde_json::Value>> = LazyLock::new(|| {
+        #[derive(Deserialize)]
+        struct Bindings {
+            bindings: Vec<serde_json::Value>,
+        }
+        let mut index = BTreeMap::new();
+        for document in [
+            include_str!("../../../../examples/simulator/temperature-bindings.example.json"),
+            include_str!("../../../../plugins/bindings.example.json"),
+        ] {
+            if let Ok(file) = serde_json::from_str::<Bindings>(document) {
+                for binding in file.bindings {
+                    if let Some(id) = binding["connector_id"].as_str() {
+                        index.entry(id.to_owned()).or_insert(binding);
+                    }
+                }
+            }
+        }
+        index
+    });
+    BINDINGS.get(id).cloned()
 }
 
 #[derive(Deserialize)]
@@ -152,4 +159,24 @@ pub struct Index {
     pub key_id: String,
     pub public_key: String,
     pub plugins: Vec<Contract>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn embedded_bindings_remain_independent_of_caller_overrides() {
+        for id in [
+            "example.temperature",
+            "weather.open-meteo",
+            "transport.dublin-bus",
+        ] {
+            let mut local = official_binding(id).unwrap();
+            local["wasm"] = serde_json::json!("managed/plugin.wasm");
+            let original = official_binding(id).unwrap();
+            assert_eq!(original["connector_id"], id);
+            assert_ne!(original["wasm"], local["wasm"]);
+        }
+        assert!(official_binding("unknown.plugin").is_none());
+    }
 }
