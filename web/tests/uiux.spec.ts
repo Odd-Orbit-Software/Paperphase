@@ -203,3 +203,17 @@ test('a phone swipe over the displayed frame scrolls the page', async ({page}) =
   await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
   await expect.poll(async () => (before - await page.evaluate(()=>window.scrollY)) * direction).toBeGreaterThan(10);
 });
+
+test('a narrow editor identifies disconnection and preserves its draft on reconnect', async ({page}) => {
+  await page.setViewportSize({width:720,height:900});
+  await page.goto('/');
+  await page.getByRole('button',{name:'Edit layout',exact:true}).click();
+  await page.locator('#component-list [data-component="header"]').click();
+  await page.getByLabel('Text',{exact:true}).first().fill('Keep this draft');
+  await page.route('**/api/state',r=>r.abort());
+  await expect(page.locator('#connection-status')).toBeVisible();
+  await expect(page.getByRole('button',{name:'Save to display'})).toBeDisabled();
+  await page.unroute('**/api/state');
+  await expect(page.locator('#connection-status')).toBeHidden();
+  await expect(page.getByLabel('Text',{exact:true}).first()).toHaveValue('Keep this draft');
+});

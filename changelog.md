@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Show connection loss on narrow screens
+
+A visible service status reports an interrupted poll even when the header collapses. The reconnect test checks that the editor retains the unsaved title.
+
 ### Allow swiping over the displayed frame
 
 Touch dragging is confined to editable handles and components. The phone regression swipes over the read-only frame and checks that the page scrolls.

@@ -1361,6 +1361,7 @@ function renderRefreshStatus() {
   $('refresh-mode').title = operation ? `${operation.region.width} × ${operation.region.height} pixels at ${operation.region.x}, ${operation.region.y} · revision ${operation.revision}` : '';
 }
 function updateStatus() {
+  $('connection-status').hidden = connected;
   renderRefreshStatus();
   $('device-status').textContent = updatePanel.isReconnecting()?'Restarting Paperphase':updatingSoftware||saved.updating?'Updating software':!connected ? 'Service unavailable' : saved.phase === 'paused' ? 'Quiet hours · paused' : saved.phase === 'pending' ? 'Display update pending' : saved.phase === 'error' ? 'Display update failed' : saved.phase === 'refreshing' ? saved.mode==='physical'?'Updating display':'Simulator refreshing' : saved.mode==='physical'?'Display ready':'Simulator idle';
   const dot = document.querySelector('.device .status-dot')!;
