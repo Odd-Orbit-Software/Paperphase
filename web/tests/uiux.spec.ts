@@ -168,3 +168,19 @@ test('the picker owns keyboard input until the canvas regains focus', async ({pa
   await page.getByRole('button',{name:'Undo',exact:true}).click();
   await expect(title).toBeVisible();
 });
+
+test('zoom keeps all four edges reachable', async ({page}) => {
+  await page.goto('/');
+  const viewport = page.locator('#viewport');
+  for (let i=0;i<8;i++) await page.getByRole('button',{name:'Zoom in'}).click();
+  const edges = await viewport.evaluate(el => {
+    const board = document.querySelector('#board-wrap')!;
+    el.scrollTo(0,0);
+    const first = board.getBoundingClientRect();
+    const box = el.getBoundingClientRect();
+    el.scrollTo(el.scrollWidth,el.scrollHeight);
+    const last = board.getBoundingClientRect();
+    return [first.left-box.left,first.top-box.top,box.right-last.right,box.bottom-last.bottom];
+  });
+  for (const margin of edges) expect(margin).toBeGreaterThanOrEqual(-1);
+});

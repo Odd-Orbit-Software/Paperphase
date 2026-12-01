@@ -86,8 +86,8 @@ main { display: flow-root; padding: 0 28px; max-width: 2000px; margin: auto; min
 .canvas-tools > button { padding: 6px; min-width: 34px; min-height: 34px; background: transparent; }
 .canvas-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 18px 0; color: var(--muted); font-size: 12px; background: var(--canvas); }
 .canvas-heading strong { font-weight: 500; }
-#viewport { flex: 1; min-height: 230px; padding: 12px; overflow: auto; display: flex; align-items: center; justify-content: center; position: relative; background: var(--canvas); }
-#board-wrap { position: relative; flex-shrink: 0; box-shadow: 0 5px 18px #263d2c0d; }
+#viewport { flex: 1; min-height: 230px; padding: 12px; overflow: auto; display: flex; position: relative; background: var(--canvas); }
+#board-wrap { margin: auto; position: relative; flex-shrink: 0; box-shadow: 0 5px 18px #263d2c0d; }
 #board { position: absolute; left: 0; top: 0; transform-origin: top left; background: white; overflow: hidden; touch-action: none; user-select: none; }
 #frame { display: block; }
 #overlays, #grid-overlay { position: absolute; inset: 0; pointer-events: none; }

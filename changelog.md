@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Keep all four canvas corners reachable
+
+Fit centers the frame. Zooming preserves access to the top and left edges, and scrolling reaches the opposite corner. Chromium checks all four bounds.
+
 ## Foundation.14 and Google Calendar 0.1.1
 
 The host release includes the code-quality fixes below. Existing installations
