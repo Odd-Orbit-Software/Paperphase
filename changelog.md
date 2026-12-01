@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Keep Device browsing out of layout editing
+
+Checking software and settings preserves the saved display view. Changing a refresh setting starts its draft. The browser test follows both paths.
+
 ### Restore open source controls after retry
 
 Refreshing plugin metadata updates the current source list and open picker. The retry test interrupts discovery, restores the response and checks Configure in place.

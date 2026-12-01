@@ -436,6 +436,9 @@ function render(rebuildInspector = true) {
   if (rebuildInspector) { renderInspector(); if (currentPage === 'device') renderDevice(); }
   if (designSession) renderDesignerState(); else button('design-place').hidden=true;
   $('save-state').hidden=currentPage==='device'&&deviceView!=='settings';
+  if(currentPage==='device'){
+    button('edit').hidden=true; button('designs-main').hidden=true;
+  }
   if(currentPage==='device'&&deviceView!=='settings'){
     $('draft-badge').hidden=true;
     button('refresh').hidden=true;button('edit').hidden=true;button('designs-main').hidden=true;
@@ -1080,6 +1083,12 @@ function newBinding(dataset: Dataset): Binding { return { connection_id: dataset
 function identifier(prefix: string) { return `${prefix}-${Array.from(crypto.getRandomValues(new Uint8Array(8)), n => n.toString(16).padStart(2, '0')).join('')}`; }
 function newBlock(): Block { return { id: identifier('block'), source: { kind: 'literal', text: 'Your text' }, font_size: designSession ? 14 : 20, align: 'left', overflow: 'wrap' }; }
 function newClock(content: ClockSpec['content']): ClockSpec { return { timezone: 'Europe/Dublin', content, hour_cycle: 'twenty_four', date_format: 'short' }; }
+function changeSettings(update: () => void) {
+  beginWorkspaceEdit();
+  viewingDraft = editing;
+  change(update);
+}
+
 function renderSettings(parent: HTMLElement) {
   parent.replaceChildren();
   const panel = section('Refresh & quiet hours', parent);
@@ -1090,7 +1099,7 @@ function renderSettings(parent: HTMLElement) {
   }
   const toggle = node('label', 'check');
   const input = node('input'); input.type = 'checkbox'; input.checked = !!draftSettings.quiet_hours;
-  input.onchange = () => change(() => { draftSettings.quiet_hours = input.checked ? { timezone: 'Europe/Dublin', start: '22:00', end: '07:00' } : null; });
+  input.onchange = () => changeSettings(() => { draftSettings.quiet_hours = input.checked ? { timezone: 'Europe/Dublin', start: '22:00', end: '07:00' } : null; });
   toggle.append(input, document.createTextNode('Enable quiet hours')); panel.append(toggle);
   panel.append(node('p', 'render-report', 'During quiet hours the displayed frame stays still. The clock continues; the latest saved layout is rendered when quiet hours end.'));
   const advanced = node('details', 'advanced'); advanced.append(node('summary', '', 'Advanced refresh policy')); panel.append(advanced);
@@ -1109,14 +1118,14 @@ function renderSettings(parent: HTMLElement) {
       if (key === 'full_after_secs') { floor = Math.ceil(profile.min_interval_ms / 1000); ceiling = Math.max(floor, Math.min(max, profile.max_full_age_secs)); }
       if (key === 'max_partial_area_percent') ceiling = Math.min(max, profile.max_partial_area_percent);
     }
-    numeric(title, Math.max(floor, Math.min(ceiling, settings[key])), floor, ceiling, policy, value => change(() => { draftSettings.policy[key] = value; }));
+    numeric(title, Math.max(floor, Math.min(ceiling, settings[key])), floor, ceiling, policy, value => changeSettings(() => { draftSettings.policy[key] = value; }));
   }
   const quiet = draftSettings.quiet_hours;
   if (quiet) {
-    select('Quiet hours timezone', quiet.timezone, zones.map(zone => [zone, zone]), panel, value => change(() => { draftSettings.quiet_hours!.timezone = value; }));
+    select('Quiet hours timezone', quiet.timezone, zones.map(zone => [zone, zone]), panel, value => changeSettings(() => { draftSettings.quiet_hours!.timezone = value; }));
     for (const [key, title] of [['start', 'Pause at'], ['end', 'Resume at']] as const) {
       const time = node('input'); time.type = 'time'; time.value = quiet[key]; time.step = '60';
-      time.onchange = () => change(() => { draftSettings.quiet_hours![key] = time.value; });
+      time.onchange = () => changeSettings(() => { draftSettings.quiet_hours![key] = time.value; });
       label(title, time, panel);
     }
   }
@@ -1270,7 +1279,7 @@ button('view-current').onclick = () => { if (drag) endDrag(); viewingDraft = fal
 button('view-draft').onclick = () => { viewingDraft = true; render(); };
 button('undo').onclick = () => history('undo'); button('redo').onclick = () => history('redo');
 button('add-text').onclick = () => addComponent('text'); button('add-data').onclick = () => addComponent('data'); button('add-clock').onclick = () => addComponent('clock');
-button('display-settings').onclick = () => { if (!saved || !connected || saving) return; if (currentPage === 'sources' && (connectionBusy || connectionDirty())) { connectionNotice('Save or discard your form before leaving data sources.'); return; } beginWorkspaceEdit(); viewingDraft = editing; showPage('device'); };
+button('display-settings').onclick = () => { if (!saved || !connected || saving) return; if (currentPage === 'sources' && (connectionBusy || connectionDirty())) { connectionNotice('Save or discard your form before leaving data sources.'); return; } showPage('device'); };
 button('device-undo').onclick = () => history('undo');
 button('device-redo').onclick = () => history('redo');
 button('display-open').onclick = () => { if (saved) showPage('display'); };
@@ -1304,8 +1313,8 @@ document.addEventListener('keydown', event => {
   if (event.key === 'Escape' && !$('add-picker').hidden) { event.preventDefault(); dismissPicker(); return; }
   const typing = (event.target as HTMLElement).closest('input,textarea,select,[contenteditable=true]');
   const mod = event.ctrlKey || event.metaKey;
-  if (mod && event.key.toLowerCase() === 's') { event.preventDefault(); void save(); return; }
   if(currentPage==='device'&&deviceView!=='settings')return;
+  if (mod && event.key.toLowerCase() === 's') { event.preventDefault(); void save(); return; }
   if (!active()) return;
   if (event.key === 'Escape') {
     if (designSession && !drag) { $('viewport').focus({preventScroll:true}); selectedElement=null; render(); return; }

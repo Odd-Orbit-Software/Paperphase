@@ -228,3 +228,17 @@ test('retry restores the open source list', async ({page}) => {
   await page.getByRole('button',{name:'Retry options'}).click();
   await expect(bench).toBeEnabled();
 });
+
+test('checking Device keeps On display selected until a setting changes', async ({page}) => {
+  await page.goto('/');
+  await page.getByRole('button',{name:'Device',exact:true}).click();
+  await page.getByRole('button',{name:'Updates',exact:true}).click();
+  await page.getByRole('button',{name:'Display',exact:true}).click();
+  await expect(page.getByRole('button',{name:'On display'})).toHaveAttribute('aria-pressed','true');
+  await expect(page.getByRole('button',{name:'Edit layout'})).toBeVisible();
+  await page.getByRole('button',{name:'Device',exact:true}).click();
+  await page.getByRole('button',{name:'Display settings',exact:true}).click();
+  await page.locator('#device-settings-body details summary').first().click();
+  await page.getByRole('checkbox',{name:'Enable quiet hours'}).check();
+  await expect(page.getByRole('button',{name:'Save to display'})).toBeEnabled();
+});
