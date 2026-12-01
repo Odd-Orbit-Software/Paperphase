@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Scope destructive commands to the editing surface
+
+Device opens the shared draft directly. Discard confirms changes that are hidden on another surface. Delete and Backspace act only within the canvas or component list. Browser tests cover cancel, confirm, normal deletion and undo.
+
 ### Share atomic replacement for saved records
 
 Both record writers use the same synced temporary-file replacement. Tests exercise rename and post-commit sync failures and both 1 MiB formatting boundaries.

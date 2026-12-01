@@ -131,3 +131,40 @@ test('branding is served locally and surrounding controls reflow at narrow effec
   await expect(page.getByRole('checkbox',{name:'Enable quiet hours'})).toBeVisible();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(720);
 });
+
+test('Device Discard identifies hidden layout edits and Cancel retains both drafts', async ({page}) => {
+  await page.goto('/');
+  await page.getByRole('button',{name:'Edit layout',exact:true}).click();
+  await page.locator('#component-list [data-component="header"]').click();
+  await page.getByLabel('Text',{exact:true}).first().fill('Keep this title');
+  await page.getByRole('button',{name:'Device',exact:true}).click();
+  const quiet = page.getByRole('checkbox',{name:'Enable quiet hours'});
+  await quiet.check();
+  await page.getByRole('button',{name:'Discard',exact:true}).click();
+  const dialog = page.getByRole('dialog',{name:'Discard workspace changes?'});
+  await dialog.getByRole('button',{name:'Cancel'}).click();
+  await expect(quiet).toBeChecked();
+  await page.locator('#display-open').click();
+  await page.locator('#component-list [data-component="header"]').click();
+  await expect(page.getByLabel('Text',{exact:true}).first()).toHaveValue('Keep this title');
+  await page.getByRole('button',{name:'Discard',exact:true}).click();
+  await dialog.getByRole('button',{name:'Discard changes'}).click();
+  await expect(page.getByRole('button',{name:'Edit layout',exact:true})).toBeVisible();
+});
+
+test('the picker owns keyboard input until the canvas regains focus', async ({page}) => {
+  await page.goto('/');
+  await page.getByRole('button',{name:'Edit layout',exact:true}).click();
+  const title = page.locator('#component-list [data-component="header"]');
+  await title.click();
+  await page.locator('#add-open').click();
+  await page.keyboard.press('Delete');
+  await page.keyboard.press('Backspace');
+  await expect(title).toBeVisible();
+  await page.keyboard.press('Escape');
+  await title.focus();
+  await page.keyboard.press('Delete');
+  await expect(title).toHaveCount(0);
+  await page.getByRole('button',{name:'Undo',exact:true}).click();
+  await expect(title).toBeVisible();
+});

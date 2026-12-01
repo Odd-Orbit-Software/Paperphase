@@ -1247,12 +1247,17 @@ async function save() {
   } catch (error) { notice(error, true); }
   finally { saving = false; render(); }
 }
-button('edit').onclick = () => {
+function beginWorkspaceEdit() {
+  if (editing || !connected || saving || updatingSoftware || saved.updating) return;
   editing = true; viewingDraft = true; draft = clone(saved.layout); draftSettings = clone(saved.refresh_settings); contentMode = false; selectedElement = null; draftImage = $<HTMLImageElement>('frame').src;
   undo = []; redo = []; selected = null; conflict = false; notice(); render(); queuePreview();
-};
+}
+button('edit').onclick = beginWorkspaceEdit;
 button('discard').onclick = async () => {
   if (designSession) { await closeDesigner(); return; }
+  const hiddenChanges = currentPage === 'device' ? !equal(draft, saved.layout) : !equal(draftSettings, saved.refresh_settings);
+  if (hiddenChanges && !await confirmAction('Discard workspace changes?',
+      'This discards unsaved changes to the display layout and device settings.', 'Discard changes')) return;
   if (drag) endDrag(true);
   try {
     const current = await api<Workspace>('/api/state');
@@ -1265,7 +1270,7 @@ button('view-current').onclick = () => { if (drag) endDrag(); viewingDraft = fal
 button('view-draft').onclick = () => { viewingDraft = true; render(); };
 button('undo').onclick = () => history('undo'); button('redo').onclick = () => history('redo');
 button('add-text').onclick = () => addComponent('text'); button('add-data').onclick = () => addComponent('data'); button('add-clock').onclick = () => addComponent('clock');
-button('display-settings').onclick = () => { if (!saved || !connected || saving) return; if (currentPage === 'sources' && (connectionBusy || connectionDirty())) { connectionNotice('Save or discard your form before leaving data sources.'); return; } if (!editing) button('edit').click(); viewingDraft = true; showPage('device'); };
+button('display-settings').onclick = () => { if (!saved || !connected || saving) return; if (currentPage === 'sources' && (connectionBusy || connectionDirty())) { connectionNotice('Save or discard your form before leaving data sources.'); return; } beginWorkspaceEdit(); viewingDraft = editing; showPage('device'); };
 button('device-undo').onclick = () => history('undo');
 button('device-redo').onclick = () => history('redo');
 button('display-open').onclick = () => { if (saved) showPage('display'); };
@@ -1314,7 +1319,8 @@ document.addEventListener('keydown', event => {
   const c = component();
   if (!c || (currentPage !== 'display' && currentPage !== 'designer')) return;
   if (event.key === 'Delete' || event.key === 'Backspace') {
-    if ((event.target as HTMLElement).closest('[data-rotation-controls]')) return;
+    const target = event.target as HTMLElement;
+    if (!$('add-picker').hidden || !target.closest('#viewport, #component-list') || target.closest('[data-rotation-controls]')) return;
     event.preventDefault();
     if (editingContents()) {
       if (selectedElement && c.blocks.length > 1) { const id = selectedElement; change(l => { const target = l.components.find(component => component.id === c.id)!; target.blocks = target.blocks.filter(block => block.id !== id); }); selectedElement = null; render(); }
