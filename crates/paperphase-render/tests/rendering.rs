@@ -592,6 +592,8 @@ fn qr_modules_have_integral_scale_and_a_white_border_and_never_draw_clipped() {
     );
     let mut renderer = Renderer::new().unwrap();
     let ready = renderer.render(&scene, &snapshots, 101).unwrap();
+    assert!(ready.text.contains("QR code"));
+    assert!(!ready.text.contains("21:"));
     for y in 0..60 {
         for x in 0..60 {
             assert_eq!(

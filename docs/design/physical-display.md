@@ -8,6 +8,18 @@ The `waveshare-v2` profile supports full refresh only. The explicit
 this panel; fast refresh and longer maintenance/ghosting qualification remain
 separate work.
 
+## Read the displayed frame
+
+The editor requests `GET /api/display-text` when the owner opens **Read displayed text**.
+The response contains the same frame ID as the displayed image and the resolved text
+from that render. A queued update retains the previous frame and its text until
+the display driver acknowledges completion. A QR block is identified as a QR code.
+
+The driver stores the text in a private JSON file beside its completion journal.
+On restart it checks the revision, completion time and image digest against the receipt.
+If the file is absent or does not match, the endpoint returns null for the text.
+The next successful display update supplies a new description.
+
 ## Execution and acknowledgement
 
 The Rust driver owns the shared `/tmp/paperphase-waveshare-v2.lock` for its

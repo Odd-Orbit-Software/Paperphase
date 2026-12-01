@@ -85,7 +85,16 @@ pub(crate) struct Driver {
     acknowledgements: Option<Mutex<std::sync::mpsc::Receiver<()>>>,
     physical: Option<Physical>,
 }
+#[derive(Serialize, Deserialize)]
+struct FrameText {
+    revision: u64,
+    completed_at: u64,
+    image_digest: String,
+    text: String,
+}
+
 pub(crate) struct Restored {
+    pub text: Option<String>,
     pub revision: u64,
     pub layout: Layout,
     pub frame: Frame,
@@ -252,7 +261,9 @@ impl Driver {
             .completed
             .as_ref()
             .map(|completed| {
+                let text = read_frame_text(&physical.file, completed);
                 Ok(Restored {
+                    text,
                     revision: completed.revision,
                     layout: completed.layout.clone(),
                     frame: Frame::from_packed(
@@ -283,6 +294,7 @@ impl Driver {
         layout: &Layout,
         operation: &Operation,
         expedited: bool,
+        text: &str,
     ) -> Result<Outcome> {
         let Some(physical) = &self.physical else {
             #[cfg(test)]
@@ -330,6 +342,21 @@ impl Driver {
         }
         let stored = crate::server::persist(&physical.file, &*journal);
         result?;
+        if stored.is_ok()
+            && let Some(receipt) = &journal.completed
+        {
+            let description = FrameText {
+                revision: receipt.revision,
+                completed_at: receipt.completed_at,
+                image_digest: paperphase::update::package::sha256(receipt.bits.as_bytes()),
+                text: text.to_owned(),
+            };
+            if let Err(error) =
+                crate::server::persist(&physical.file.with_extension("text.json"), &description)
+            {
+                eprintln!("Could not retain display text across restart: {error}");
+            }
+        }
         let warning = stored.err().map(|error| {
             eprintln!("display completed, but recovery journal failed: {error:#}");
             "Screen updated, but its recovery record could not be saved. Check available storage."
@@ -338,6 +365,15 @@ impl Driver {
         Ok(Outcome { warning })
     }
 }
+fn read_frame_text(path: &Path, completed: &Completed) -> Option<String> {
+    let record: FrameText =
+        paperphase::update::store::read(&path.with_extension("text.json")).ok()?;
+    (record.revision == completed.revision
+        && record.completed_at == completed.completed_at
+        && record.image_digest == paperphase::update::package::sha256(completed.bits.as_bytes()))
+    .then_some(record.text)
+}
+
 impl Physical {
     fn launch(
         &self,
@@ -570,8 +606,11 @@ print(json.dumps({'ok':True,'sleep_completed':True,'power_released':True,'mode':
         let driver = driver(dir.path(), ACK);
         let scene = scene("Physical output");
         let frame = pixels(&scene);
-        driver.execute(&frame, &scene, &operation(), false).unwrap();
+        driver
+            .execute(&frame, &scene, &operation(), false, "sample displayed text")
+            .unwrap();
         let restored = driver.restore().unwrap().unwrap();
+        assert_eq!(restored.text.as_deref(), Some("sample displayed text"));
         assert_eq!(restored.frame, frame);
         assert_eq!(restored.revision, 7);
         let physical = driver.physical.as_ref().unwrap();
@@ -580,15 +619,24 @@ print(json.dumps({'ok':True,'sleep_completed':True,'power_released':True,'mode':
         assert!(driver.restart_wait(false) >= Duration::from_secs(178));
         assert!(
             driver
-                .execute(&frame, &scene, &operation(), false)
+                .execute(&frame, &scene, &operation(), false, "sample displayed text")
                 .unwrap_err()
                 .to_string()
                 .contains("interval")
         );
         assert!(driver.restart_wait(true) >= Duration::from_secs(178));
-        assert!(driver.execute(&frame, &scene, &operation(), true).is_err());
+        assert!(
+            driver
+                .execute(&frame, &scene, &operation(), true, "sample displayed text")
+                .is_err()
+        );
         let encoded = STANDARD.decode(&persisted.completed.unwrap().bits).unwrap();
         assert_eq!(encoded, frame.bits());
+        let path = physical.file.with_extension("text.json");
+        let mut text: FrameText = paperphase::update::store::read(&path).unwrap();
+        text.image_digest = "mismatched frame".into();
+        crate::server::persist(&path, &text).unwrap();
+        assert!(driver.restore().unwrap().unwrap().text.is_none());
     }
     #[test]
     fn failed_worker_preserves_the_last_completed_receipt() {
@@ -596,7 +644,9 @@ print(json.dumps({'ok':True,'sleep_completed':True,'power_released':True,'mode':
         let mut driver = driver(dir.path(), ACK);
         let scene = scene("Before failure");
         let frame = pixels(&scene);
-        driver.execute(&frame, &scene, &operation(), false).unwrap();
+        driver
+            .execute(&frame, &scene, &operation(), false, "sample displayed text")
+            .unwrap();
         let physical = driver.physical.as_mut().unwrap();
         {
             let mut journal = physical.journal.lock().unwrap();
@@ -614,7 +664,13 @@ print(json.dumps({'ok':True,'sleep_completed':True,'power_released':True,'mode':
         physical.worker.flush().unwrap();
         assert!(
             driver
-                .execute(&pixels(&scene), &scene, &operation(), false)
+                .execute(
+                    &pixels(&scene),
+                    &scene,
+                    &operation(),
+                    false,
+                    "sample displayed text"
+                )
                 .is_err()
         );
         assert_eq!(driver.restore().unwrap().unwrap().frame, frame);
@@ -630,18 +686,30 @@ print(json.dumps({'ok':True,'sleep_completed':True,'power_released':True,'mode':
         driver.physical.as_mut().unwrap().partial = true;
         let scene = scene("Startup");
         let frame = pixels(&scene);
-        driver.execute(&frame, &scene, &operation(), true).unwrap();
+        driver
+            .execute(&frame, &scene, &operation(), true, "sample displayed text")
+            .unwrap();
         let physical = driver.physical.as_ref().unwrap();
         let persisted: Journal = crate::simulator::read_json(&physical.file).unwrap();
         assert_eq!(persisted.earliest_start(true), 0);
         assert!(persisted.earliest_start(false) >= unix_now() + 178);
-        assert!(driver.execute(&frame, &scene, &operation(), false).is_err());
-        driver.execute(&frame, &scene, &operation(), true).unwrap();
+        assert!(
+            driver
+                .execute(&frame, &scene, &operation(), false, "sample displayed text")
+                .is_err()
+        );
+        driver
+            .execute(&frame, &scene, &operation(), true, "sample displayed text")
+            .unwrap();
 
         // Old hosts, interrupted transfers and rollback all leave a hard deadline.
         physical.journal.lock().unwrap().not_before = unix_now() + INTERVAL;
         assert!(driver.restart_wait(true) >= Duration::from_secs(178));
-        assert!(driver.execute(&frame, &scene, &operation(), true).is_err());
+        assert!(
+            driver
+                .execute(&frame, &scene, &operation(), true, "sample displayed text")
+                .is_err()
+        );
     }
 
     #[test]
@@ -652,7 +720,13 @@ print(json.dumps({'ok':True,'sleep_completed':True,'power_released':True,'mode':
         let scene = scene("Never sent");
         assert!(
             driver
-                .execute(&pixels(&scene), &scene, &operation(), false)
+                .execute(
+                    &pixels(&scene),
+                    &scene,
+                    &operation(),
+                    false,
+                    "sample displayed text"
+                )
                 .is_err()
         );
         assert!(!dir.path().join("called").exists());
@@ -668,7 +742,13 @@ print(json.dumps({'ok':True,'sleep_completed':True,'power_released':True,'mode':
         let scene = scene("Must match");
         assert!(
             driver
-                .execute(&pixels(&scene), &scene, &operation(), false)
+                .execute(
+                    &pixels(&scene),
+                    &scene,
+                    &operation(),
+                    false,
+                    "sample displayed text"
+                )
                 .is_err()
         );
         assert!(driver.restore().unwrap().is_none());
@@ -680,7 +760,9 @@ print(json.dumps({'ok':True,'sleep_completed':True,'power_released':True,'mode':
         let driver = driver(dir.path(), &script);
         let scene = scene("Physically completed");
         let frame = pixels(&scene);
-        let outcome = driver.execute(&frame, &scene, &operation(), false).unwrap();
+        let outcome = driver
+            .execute(&frame, &scene, &operation(), false, "sample displayed text")
+            .unwrap();
         assert!(outcome.warning.is_some());
         assert_eq!(driver.restore().unwrap().unwrap().frame, frame);
     }
@@ -733,7 +815,9 @@ print(json.dumps({'ok':True,'sleep_completed':True,'power_released':True,'mode':
         let mut driver = driver(dir, ACK);
         let old = scene("Before");
         let before = pixels(&old);
-        driver.execute(&before, &old, &operation(), false).unwrap();
+        driver
+            .execute(&before, &old, &operation(), false, "sample displayed text")
+            .unwrap();
         let physical = driver.physical.as_mut().unwrap();
         physical.partial = true;
         {
@@ -770,7 +854,13 @@ print(json.dumps({'ok':True,'sleep_completed':True,'power_released':True,'mode':
         let dir = tempfile::tempdir().unwrap();
         let (driver, layout, _, desired, operation) = prepare_partial(dir.path(), PARTIAL_ACK);
         driver
-            .execute(&desired, &layout, &operation, false)
+            .execute(
+                &desired,
+                &layout,
+                &operation,
+                false,
+                "sample displayed text",
+            )
             .unwrap();
         let restored = driver.restore().unwrap().unwrap();
         assert_eq!(restored.frame, desired);
@@ -795,7 +885,13 @@ print(json.dumps({'ok':True,'sleep_completed':True,'power_released':True,'mode':
                 prepare_partial(dir.path(), &PARTIAL_ACK.replace(original, wrong));
             assert!(
                 driver
-                    .execute(&desired, &layout, &operation, false)
+                    .execute(
+                        &desired,
+                        &layout,
+                        &operation,
+                        false,
+                        "sample displayed text"
+                    )
                     .is_err()
             );
             assert_eq!(driver.restore().unwrap().unwrap().frame, before);

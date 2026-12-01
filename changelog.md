@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Describe the last acknowledged display frame
+
+The renderer provides readable values for the displayed frame. The editor fetches them on demand. The driver restores the description only when it matches the completion receipt. Tests cover a queued layout, QR content and a mismatched receipt.
+
 ### Restore keyboard focus across editor views
 
 Source, plugin and design views focus their entry controls and return focus on exit. Owners can switch away from pristine source forms. Browser checks cover switching, dirty-form protection and cancellation.

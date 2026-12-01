@@ -259,6 +259,20 @@ test('checking Device keeps On display selected until a setting changes', async 
   await expect(page.getByRole('button',{name:'Save to display'})).toBeEnabled();
 });
 
+test('readable displayed values stay with the acknowledged frame during a draft', async ({page,request}) => {
+  await page.goto('/');
+  await page.getByText('Read displayed text',{exact:true}).click();
+  const text = page.locator('#frame-text');
+  await expect(text).toContainText('Dinner with friends');
+  await page.getByRole('button',{name:'Edit layout',exact:true}).click();
+  await page.locator('#component-list [data-component="header"]').click();
+  await page.getByLabel('Text',{exact:true}).first().fill('New draft title');
+  await page.getByRole('button',{name:'On display'}).click();
+  await expect(text).toBeVisible();
+  await expect(text).not.toContainText('New draft title');
+  expect((await (await request.get('/api/display-text')).json()).text).toContain('Dinner with friends');
+});
+
 test('design and plugin pickers return keyboard focus to their openers', async ({page}) => {
   await page.route('**/api/plugins', route => route.fulfill({json: {managed: true, supported: true, plugins: []}}));
   await page.route('**/api/plugins/catalog', route => route.fulfill({json: {plugins: []}}));

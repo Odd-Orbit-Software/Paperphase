@@ -91,6 +91,7 @@ impl ComponentReport {
 }
 
 pub struct RenderedFrame {
+    pub text: String,
     pub frame: Frame,
     pub components: Vec<ComponentReport>,
 }
@@ -159,6 +160,7 @@ impl Renderer {
             })
             .collect();
         let mut reports = Vec::new();
+        let mut sections = Vec::new();
         for component in &layout.components {
             let mut report = ComponentReport {
                 id: component.id.clone(),
@@ -208,9 +210,28 @@ impl Renderer {
                 })
                 .collect::<Result<_>>()?;
             self.draw_component(&mut frame, component, &values, &mut report);
+            let mut lines = Vec::new();
+            for ((block, value), drawn) in component.blocks.iter().zip(values).zip(&report.blocks) {
+                if drawn.rect.is_some_and(|r| r.height > 0) && !value.is_empty() {
+                    lines.push(match &block.source {
+                        // QR values contain encoded modules, and can represent private Wi-Fi details.
+                        TextSource::QrCode { .. } => "QR code".to_owned(),
+                        _ => value,
+                    });
+                }
+            }
+            match report.state {
+                DataState::Stale => lines.push("Stale data".into()),
+                DataState::Unavailable => lines.push("No data".into()),
+                DataState::Fresh => {}
+            }
+            if !lines.is_empty() {
+                sections.push(lines.join("\n"));
+            }
             reports.push(report);
         }
         Ok(RenderedFrame {
+            text: sections.join("\n\n"),
             frame,
             components: reports,
         })

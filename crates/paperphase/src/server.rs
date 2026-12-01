@@ -56,6 +56,7 @@ struct Workspace {
     png: Vec<u8>,
     frame_serial: u64,
     completed_frame: Frame,
+    completed_text: Option<String>,
     completed_layout: Layout,
     controller: crate::display::Controller,
     desired: Option<scheduling::PreparedFrame>,
@@ -421,7 +422,7 @@ pub fn run(
                 }
             })
             .collect();
-        let mut workspace = Workspace::new(saved, png, frame.frame, &initial_data, initial_now)?;
+        let mut workspace = Workspace::new(saved, png, frame, &initial_data, initial_now)?;
         if driver.is_physical() {
             workspace.rotations = rotation::Runtime::default();
             workspace.controller.profile = driver.profile();
@@ -432,11 +433,13 @@ pub fn run(
             workspace.pending = true;
             if let Some(completed) = driver.restore()? {
                 workspace.displayed_revision = completed.revision;
+                workspace.completed_text = completed.text;
                 workspace.completed_layout = completed.layout;
                 workspace.completed_frame = completed.frame;
                 workspace.png.clear();
                 workspace.completed_frame.write_png(&mut workspace.png)?;
             } else {
+                workspace.completed_text = None;
                 workspace.display_frame_available = false;
                 workspace.completed_frame = Frame::blank(&workspace.saved.layout.display)?;
                 workspace.completed_layout = Layout {
@@ -602,6 +605,7 @@ pub fn run(
                 get(|| async { Json(paperphase_core::timezones()) }),
             )
             .route("/api/display.png", get(display))
+            .route("/api/display-text", get(display_text))
             .route("/api/preview", post(preview))
             .route("/api/layout", put(save))
             .route("/api/refresh", post(refresh))
@@ -789,6 +793,13 @@ async fn state(State(app): State<Shared>, headers: header::HeaderMap) -> Json<se
     Json(value)
 }
 
+async fn display_text(State(app): State<Shared>) -> Json<serde_json::Value> {
+    let ws = app.workspace.lock().await;
+    Json(
+        json!({"frame_id":format!("{}-{}", app.boot_id, ws.frame_serial), "text":ws.completed_text}),
+    )
+}
+
 async fn display(State(app): State<Shared>) -> Response {
     let png = app.workspace.lock().await.png.clone();
     ([(header::CONTENT_TYPE, "image/png")], Body::from(png)).into_response()
@@ -813,6 +824,8 @@ async fn catalog(State(app): State<Shared>) -> Json<serde_json::Value> {
 
 #[derive(Serialize)]
 struct Preview {
+    #[serde(skip)]
+    text: String,
     png_base64: String,
     components: Vec<ComponentReport>,
     #[serde(skip)]
@@ -859,6 +872,7 @@ async fn render_selected(
         let mut png = Vec::new();
         rendered.frame.write_png(&mut png).map_err(internal)?;
         Ok(Preview {
+            text: rendered.text,
             png_base64: STANDARD.encode(png),
             components: rendered.components,
             frame: rendered.frame,

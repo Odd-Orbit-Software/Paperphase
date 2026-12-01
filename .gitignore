@@ -28,6 +28,7 @@ id_ed25519
 
 # Physical completed-frame journals may contain personal display content.
 *.display.json
+*.display.text.json
 
 __pycache__/
 

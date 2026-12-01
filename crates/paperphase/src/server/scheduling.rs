@@ -12,7 +12,7 @@ impl Workspace {
     pub(super) fn new(
         saved: Saved,
         png: Vec<u8>,
-        frame: Frame,
+        rendered: paperphase_render::RenderedFrame,
         snapshots: &SnapshotSet,
         at: u64,
     ) -> anyhow::Result<Self> {
@@ -27,7 +27,8 @@ impl Workspace {
             completed_layout: effective,
             saved,
             png,
-            completed_frame: frame,
+            completed_frame: rendered.frame,
+            completed_text: Some(rendered.text),
             controller: Controller::new(),
             desired: None,
             worker_running: false,
@@ -113,6 +114,7 @@ pub(super) struct PreparedFrame {
     revision: u64,
     layout: Layout,
     frame: Frame,
+    text: String,
     png: Vec<u8>,
     next_due: Option<u64>,
     quiet: bool,
@@ -151,6 +153,7 @@ pub(super) async fn begin_maintenance(app: Shared, id: &str) -> ApiResult<()> {
         revision: 0,
         layout: preview.effective_layout,
         frame: preview.frame,
+        text: preview.text,
         png: STANDARD.decode(preview.png_base64).map_err(internal)?,
         next_due: None,
         quiet: false,
@@ -217,6 +220,7 @@ pub(super) async fn prepare(
         revision: 0,
         layout: preview.effective_layout,
         frame: preview.frame,
+        text: preview.text,
         next_due: preview.next_due,
         data_epoch: preview.data_epoch,
         quiet,
@@ -392,8 +396,15 @@ async fn drive(app: Shared) {
         let sent_frame = frame.frame.clone();
         let sent_layout = frame.layout.clone();
         let sent_operation = operation.clone();
+        let sent_text = frame.text.clone();
         let result = tokio::task::spawn_blocking(move || {
-            driver.execute(&sent_frame, &sent_layout, &sent_operation, expedited)
+            driver.execute(
+                &sent_frame,
+                &sent_layout,
+                &sent_operation,
+                expedited,
+                &sent_text,
+            )
         })
         .await;
         let mut ws = app.workspace.lock().await;
@@ -433,6 +444,7 @@ async fn drive(app: Shared) {
             acknowledge_rotation(&mut ws, &frame);
             ws.display_frame_available = true;
             ws.display_warning = outcome.and_then(|outcome| outcome.warning);
+            ws.completed_text = Some(frame.text);
             ws.png = frame.png;
             ws.completed_frame = frame.frame;
             ws.completed_layout = frame.layout;
@@ -597,7 +609,7 @@ pub(super) mod tests {
         let rendered = renderer.render(&saved.layout, &snapshots, at).unwrap();
         let mut png = Vec::new();
         rendered.frame.write_png(&mut png).unwrap();
-        let workspace = Workspace::new(saved, png, rendered.frame, &snapshots, at).unwrap();
+        let workspace = Workspace::new(saved, png, rendered, &snapshots, at).unwrap();
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("workspace.json");
         persist(&path, &workspace.saved).unwrap();

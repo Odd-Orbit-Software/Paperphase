@@ -33,6 +33,7 @@ test.beforeEach(async ({ request }) => {
 test('clock presentation and quiet hours are editable, undoable and persistent', async ({ page, request }) => {
   await page.goto('/');
   const before = await (await request.get('/api/display.png')).body();
+  const beforeText = await (await request.get('/api/display-text')).json();
   await page.getByRole('button', { name: 'Edit layout' }).click();
   await insertComponent(page, 'Time & date');
   await properties(page, 'Content');
@@ -56,6 +57,7 @@ test('clock presentation and quiet hours are editable, undoable and persistent',
   await expect(page.locator('#device-status')).toContainText('paused');
   await expect(page.locator('#notice')).toContainText('quiet hours');
   expect(await (await request.get('/api/display.png')).body()).toEqual(before);
+  expect(await (await request.get('/api/display-text')).json()).toEqual(beforeText);
   const state = await (await request.get('/api/state')).json();
   const blocks = state.layout.components.at(-1).blocks;
   expect(blocks[0].source.clock.timezone).toBe('Asia/Kolkata');
@@ -66,6 +68,7 @@ test('clock presentation and quiet hours are editable, undoable and persistent',
   await page.getByRole('button', { name: 'Refresh display' }).click();
   await expect(page.locator('#notice')).toContainText('until quiet hours end');
   expect(await (await request.get('/api/display.png')).body()).toEqual(before);
+  expect(await (await request.get('/api/display-text')).json()).toEqual(beforeText);
   await page.reload();
   await expect(page.locator('#device-status')).toContainText('paused');
   await page.getByRole('button', { name: 'Edit layout' }).click();

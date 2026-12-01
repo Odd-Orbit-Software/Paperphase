@@ -485,3 +485,6 @@ body.dragging, body.dragging * { cursor: grabbing; user-select: none; }
 #page-controls label { display: grid; gap: .25rem; }
 #page-controls .page-actions, #page-controls p { grid-column: 1 / -1; }
 .page-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+
+#frame-reading { margin: 0 16px 12px; }
+#frame-reading p { white-space: pre-wrap; overflow-wrap: anywhere; }

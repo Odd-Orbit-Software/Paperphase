@@ -383,6 +383,7 @@ function renderReport() {
 }
 function render(rebuildInspector = true) {
   const isDirty = dirty();
+  $('frame-reading').hidden = viewingDraft;
   const shown = saved.layout.pages?.find(page => page.id===saved.displayed_page)?.name;
   const pageName = $('current-page-name');
   pageName.hidden = !saved.layout.pages?.length || viewingDraft;
@@ -463,10 +464,35 @@ function renderDevice(){
 button('device-view-plugins').onclick=()=>{deviceView='plugins';updatePanel.close();render();void pluginPanel.open();};
 button('device-view-settings').onclick=()=>{deviceView='settings';updatePanel.close();render();};
 button('device-view-updates').onclick=()=>{deviceView='updates';updatePanel.open();render();};
+let readingFrame = '';
+async function readDisplayedFrame() {
+  const panel = $<HTMLDetailsElement>('frame-reading');
+  if (!panel.open || panel.hidden || !saved || readingFrame === saved.frame_id) return;
+  const id = saved.frame_id;
+  readingFrame = id;
+  const body = $('frame-text');
+  body.textContent = 'Loading displayed text…';
+  try {
+    const frame = await api<{frame_id:string;text:string|null}>('/api/display-text');
+    if (readingFrame !== id || saved.frame_id !== id) return;
+    if (frame.frame_id !== id) {
+      body.textContent = 'The display is changing. Waiting for the next frame.';
+      return;
+    }
+    body.textContent = frame.text === null ? 'Text is unavailable for this frame. It will be available after the next display update.' : frame.text || 'The displayed frame is blank.';
+  } catch {
+    if (readingFrame === id) body.textContent = 'Displayed text could not load. Close and reopen to retry.';
+  }
+}
+$('frame-reading').ontoggle = () => {
+  readingFrame = '';
+  void readDisplayedFrame();
+};
 function setDisplayedImage(force = false) {
   const image = $<HTMLImageElement>('frame');
   const path = `/api/display.png?frame=${encodeURIComponent(saved.frame_id)}`;
   if (force || image.getAttribute('src') !== path) image.src = path;
+  void readDisplayedFrame();
 }
 function node<K extends keyof HTMLElementTagNameMap>(tag: K, className = '', content = '') {
   const element = document.createElement(tag);
