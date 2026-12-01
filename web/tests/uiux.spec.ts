@@ -217,3 +217,14 @@ test('a narrow editor identifies disconnection and preserves its draft on reconn
   await expect(page.locator('#connection-status')).toBeHidden();
   await expect(page.getByLabel('Text',{exact:true}).first()).toHaveValue('Keep this draft');
 });
+
+test('retry restores the open source list', async ({page}) => {
+  await page.route('**/api/connectors',r=>r.abort());
+  await page.goto('/');
+  await page.getByRole('button',{name:'Data sources',exact:true}).click();
+  const bench = page.getByRole('button',{name:'Configure Bench sensor'});
+  await expect(bench).toBeDisabled();
+  await page.unroute('**/api/connectors');
+  await page.getByRole('button',{name:'Retry options'}).click();
+  await expect(bench).toBeEnabled();
+});

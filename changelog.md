@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Restore open source controls after retry
+
+Refreshing plugin metadata updates the current source list and open picker. The retry test interrupts discovery, restores the response and checks Configure in place.
+
 ### Show connection loss on narrow screens
 
 A visible service status reports an interrupted poll even when the header collapses. The reconnect test checks that the editor retains the unsaved title.

@@ -1445,14 +1445,17 @@ async function loadMetadata() {
   const [datasets, timezones, definitions, connections, packs, library] = requests;
   if (datasets?.status === 'fulfilled') catalog = datasets.value as Dataset[];
   if (timezones?.status === 'fulfilled') zones = timezones.value as string[];
+  definitionsAvailable = definitions?.status === 'fulfilled';
   if (definitions?.status === 'fulfilled') connectorDefinitions = (definitions.value as {connectors: ConnectorDefinition[]}).connectors;
-  if (connections?.status === 'fulfilled') connectionStore = connections.value as Connections;
+  if (!connectionDraft && connections?.status === 'fulfilled') connectionStore = connections.value as Connections;
   if (packs?.status === 'fulfilled') iconPacks = packs.value as IconPack[];
   if (library?.status === 'fulfilled') { designLibrary=library.value as DesignLibrary; designLibraryLoaded=true; }
   const failures = requests.filter(result => result.status === 'rejected').length;
   $('metadata-warning').hidden = !failures;
   if (failures) $('metadata-message').textContent = 'Some data sources or editing options could not load. Your display is available. Retry to restore the missing options.';
   render();
+  if (currentPage === 'sources' && !connectionDraft) renderConnections();
+  if (!$('add-picker').hidden) renderTemplates();
 }
 async function start() {
   button('retry-start').disabled = true;
@@ -1502,6 +1505,7 @@ const pluginPanel=new PluginPanel($('device-plugins-body'),{
 void start();
 
 let connectorDefinitions: ConnectorDefinition[] = [];
+let definitionsAvailable = false;
 let connectionStore: Connections = { revision: 0, connections: [], execution: 'settings_only' };
 let connectionDraft: Connection | undefined;
 let connectionBaseline = '';
@@ -1517,7 +1521,7 @@ function connectionNotice(message: unknown = '', error = false) {
 function connectionButtons() {
   const save = $('connection-save') as HTMLButtonElement | null;
   if (save) save.disabled = connectionBusy || connectionConflict || (!connectionIsNew && !connectionDirty());
-  button('connection-new').disabled = connectionBusy || !!connectionDraft || !connectorDefinitions.length;
+  button('connection-new').disabled = connectionBusy || !!connectionDraft || !definitionsAvailable || !connectorDefinitions.length;
   button('connections-close').disabled = connectionBusy;
   button('google-open').disabled = connectionBusy || !!connectionDraft;
   $('connection-properties').inert = connectionBusy;
@@ -1528,13 +1532,17 @@ async function loadConnections() {
   const [definitions, store, google] = await Promise.allSettled([api<{ connectors: ConnectorDefinition[] }>('/api/connectors'), api<Connections>('/api/connections'), api<GoogleStatus>('/api/google')]);
   if (store.status === 'rejected') throw store.reason;
   connectionStore = store.value;
+  definitionsAvailable = definitions.status === 'fulfilled';
   if (definitions.status === 'fulfilled') connectorDefinitions = definitions.value.connectors;
   googleStatus = google.status === 'fulfilled' ? google.value : undefined;
   document.querySelector('.connections-scope')!.textContent = connectionStore.execution === 'compiled' ? 'Fetch now checks for new data using saved settings. Display updates respect quiet hours.' : 'Plugins are not loaded. You can save settings and arrange components; fetching needs service setup.';
   $('fetch-setup').hidden = !connectionStore.connections.some(connection => connection.fetch?.status === 'settings_only');
   connectionDraft = undefined; connectionBaseline = ''; connectionConflict = false; connectionIsNew = false;
   renderGoogleAccounts(); renderConnections(); renderTemplates(); renderRuntimeWarning();
-  if (definitions.status === 'rejected' || google.status === 'rejected') connectionNotice('Some setup options are unavailable. Return to Display and reopen Data sources to retry.', true);
+  if (!definitionsAvailable) {
+    $('metadata-warning').hidden = false;
+    $('metadata-message').textContent = 'Plugin information could not load. Retry to restore source options.';
+  }
 }
 function showGoogle() {
   if (connectionDraft || connectionBusy) return;
@@ -1662,7 +1670,7 @@ function renderServicePicker(parent: HTMLElement) {
     (/^(demo|example)\./.test(definition.id) ? advancedList : list).append(choice);
   }
   if (advancedList.childElementCount) picker.append(advanced);
-  if (!list.childElementCount) picker.append(node('p', '', 'No live service plugins are available. Check the service plugin configuration.'));
+  if (!list.childElementCount) picker.append(node('p', '', definitionsAvailable ? 'No live service plugins are available. Check the service plugin configuration.' : 'Plugin information could not load. Use Retry options to try again.'));
 }
 function newConnection(definition: ConnectorDefinition): Connection {
   const settings: Connection['settings'] = Object.create(null);
@@ -1696,7 +1704,7 @@ function buildConnections() {
     if (choosingSource) { renderServicePicker(parent); connectionButtons(); return; }
     const empty = node('div', 'empty-properties');
     empty.append(node('h3', '', connectionStore.connections.length ? 'Choose a data source.' : 'Start with a data source.'), node('p', '', connectionStore.connections.length ? 'Select a source to adjust what it shows and how often it updates, or add another source.' : 'Add weather, a calendar, headlines or another source to bring useful information to your display.'));
-    action('Add data source', 'Add your first data source', empty, () => beginConnection());
+    action('Add data source', 'Add your first data source', empty, () => beginConnection(), !definitionsAvailable || !connectorDefinitions.length);
     parent.append(empty); connectionButtons(); return;
   }
   const definition = connectorDefinitions.find(d => d.id === current.connector_id)!;
