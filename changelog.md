@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Documentation versioning
+
+Documentation-only commits no longer increment the host version. They are
+recorded here until the next versioned commit.
+
 ## 1.3.0 — remove the printable frame and clarify release tags
 
 Removed the OpenSCAD frame, its design and printing guides and its preview
