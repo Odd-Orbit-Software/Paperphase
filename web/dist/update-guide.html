@@ -192,8 +192,12 @@ opt-in. A release URL or a local signed package also works on older installation
 plugin contents. Foundation.1 through foundation.3 remain valid sources for the
 original bundled update packages.</p>
 <h3 id="signing-environment">Signing environment</h3>
-<p>The GitHub environment <code>pi-release</code> allows selected <strong>tags</strong> matching
-the intended stable host tag, <code>v0.1.0-foundation.*</code> and <code>plugin-*-v*</code>. Give release tag creation rights to trusted maintainers.
+<p>The GitHub environment <code>pi-release</code> allows three <strong>tag</strong> rules: <code>v*.*.*</code> for
+stable host releases, <code>v0.1.0-foundation.*</code> and <code>plugin-*-v*</code>. Add each one with
+the ref type set to <strong>Tag</strong>. A branch rule with the same pattern does not match
+tags, and the publish job then fails with &quot;not allowed to deploy to pi-release
+due to environment protection rules&quot;. To fix that, correct the rule and re-run
+the failed jobs. Give release tag creation rights to trusted maintainers.
 Its environment secret <code>PAPERPHASE_PUBLISHER_KEY_B64</code> contains the base64-encoded
 PKCS#8 key for <code>paperphase-release-1</code>. To provision the environment secret from
 a trusted machine with an authenticated GitHub CLI, stream the existing key

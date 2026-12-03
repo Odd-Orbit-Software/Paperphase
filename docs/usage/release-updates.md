@@ -226,8 +226,12 @@ original bundled update packages.
 
 ### Signing environment
 
-The GitHub environment `pi-release` allows selected **tags** matching
-the intended stable host tag, `v0.1.0-foundation.*` and `plugin-*-v*`. Give release tag creation rights to trusted maintainers.
+The GitHub environment `pi-release` allows three **tag** rules: `v*.*.*` for
+stable host releases, `v0.1.0-foundation.*` and `plugin-*-v*`. Add each one with
+the ref type set to **Tag**. A branch rule with the same pattern does not match
+tags, and the publish job then fails with "not allowed to deploy to pi-release
+due to environment protection rules". To fix that, correct the rule and re-run
+the failed jobs. Give release tag creation rights to trusted maintainers.
 Its environment secret `PAPERPHASE_PUBLISHER_KEY_B64` contains the base64-encoded
 PKCS#8 key for `paperphase-release-1`. To provision the environment secret from
 a trusted machine with an authenticated GitHub CLI, stream the existing key

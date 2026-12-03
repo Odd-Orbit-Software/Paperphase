@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+## 1.3.0 — remove the printable frame and clarify release tags
+
+Removed the OpenSCAD frame, its design and printing guides and its preview
+image. The owner uses a separate enclosure design, which will be added later.
+The 1.1.0 entry below describes the removed files.
+
+The release guide now names the `v*.*.*` tag rule for the `pi-release`
+environment. It also explains the error that a branch rule with that pattern
+causes. The v1.2.0 publish job failed this way before the rule was corrected.
+
 ## 1.2.0 — inverted components and display
 
 ### Inverted components and display

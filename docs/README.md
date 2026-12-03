@@ -7,7 +7,6 @@ Start with the [browser editor](usage/desktop-editor.md) to arrange a display on
 | Task | Guide |
 | --- | --- |
 | Connect a Pi and check panel compatibility | [Physical display](usage/physical-display.md) |
-| Measure the hardware and print an enclosure | [Frame and rear case](usage/epaper-frame.md) |
 | Place text, clocks and data fields | [Desktop editor](usage/desktop-editor.md) and [component designer](usage/component-designer.md) |
 | Rotate a widget or schedule a whole page | [Component and page rotation](usage/component-rotation.md) |
 | Set quiet hours and refresh intervals | [Refresh controller](usage/refresh-controller.md) |
