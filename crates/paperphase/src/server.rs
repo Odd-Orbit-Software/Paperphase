@@ -446,6 +446,7 @@ pub fn run(
                     pages: vec![],
                     schema_version: 1,
                     display: workspace.saved.layout.display.clone(),
+                    inverted: false,
                     components: vec![],
                 };
                 workspace.png.clear();

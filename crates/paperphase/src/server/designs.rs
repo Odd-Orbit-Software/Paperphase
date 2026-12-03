@@ -51,6 +51,7 @@ fn scene(component: Component) -> Layout {
             width: component.rect.width,
             height: component.rect.height,
         },
+        inverted: false,
         components: vec![component],
     }
 }

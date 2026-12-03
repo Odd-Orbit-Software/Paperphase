@@ -717,6 +717,17 @@ function action(text: string, title: string, parent: HTMLElement, callback: () =
   parent.append(input);
   return input;
 }
+/** Border and inversion checkboxes shared by the layout inspector and the design session. */
+function appearanceChecks(c: Component, parent: HTMLElement, updateComponent: (fn: (c: Component) => void) => void) {
+  const check = (text: string, value: boolean, apply: (component: Component, checked: boolean) => void) => {
+    const label = node('label', 'check'); const input = node('input'); input.type = 'checkbox'; input.checked = value;
+    input.onchange = () => updateComponent(component => apply(component, input.checked)); label.append(input, document.createTextNode(text)); parent.append(label);
+  };
+  check('Draw component border', c.border, (component, checked) => { component.border = checked; });
+  check('Invert colours (white on black)', !!c.inverted, (component, checked) => { if (checked) component.inverted = true; else delete component.inverted; });
+  if (c.inverted && c.blocks.some(b => b.source.kind === 'qr_code')) parent.append(node('p', 'render-report', 'Some phones cannot scan a white-on-black QR code. Test it with the phones that will use it.'));
+}
+
 function section(title: string, parent: HTMLElement) {
   const result = node('section', 'property-section'); result.append(node('h3', '', title)); parent.append(result); return result;
 }
@@ -727,6 +738,10 @@ function buildPageControls() {
   const pages = draft.pages ?? [];
   const page = previewPage(draft);
   const actions=node('div','page-actions');
+  const invertLabel=node('label','check'); const invert=node('input'); invert.type='checkbox'; invert.checked=!!draft.inverted;
+  invert.onchange=()=>change(l=>{ if (invert.checked) l.inverted=true; else delete l.inverted; });
+  invertLabel.append(invert,document.createTextNode('Invert whole display (white on black)')); panel.append(invertLabel);
+  panel.append(node('p','subtle','Inverted components stay in contrast, so they show black on white. Switching this setting always uses a full refresh.'));
   if (page) {
     select('Preview page',page.id,pages.map(p=>[p.id,p.name]),panel,value=>{
       previewPageId=value; normaliseSelection(); render(); queuePreview();
@@ -954,8 +969,7 @@ function buildInspector() {
     const spacing=section('Component spacing',stylePane); const fields=node('div','field-grid');spacing.append(fields);
     numeric('Padding',c.padding,0,64,fields,value=>updateComponent(component=>{component.padding=value;}));
     numeric('Item gap',c.gap,0,64,fields,value=>updateComponent(component=>{component.gap=value;}));
-    const border=node('input');border.type='checkbox';border.checked=c.border;border.onchange=()=>updateComponent(component=>{component.border=border.checked;});
-    const borderLabel=node('label','check');borderLabel.append(border,document.createTextNode('Draw component border'));spacing.append(borderLabel);
+    appearanceChecks(c,spacing,updateComponent);
     if(designSession.rotationTarget){
       const refresh=section('Display updates',stylePane);
       select('Update method',c.refresh_hint??'automatic',[['automatic','Automatic (recommended)'],['partial','Partial when possible'],['full','Full screen']],refresh,value=>updateComponent(c=>{c.refresh_hint=value as Component['refresh_hint'];}));
@@ -978,12 +992,11 @@ function buildInspector() {
       numeric(title, c.rect[key], min, max, geometry, n => updateComponent(c => { c.rect[key] = n; }));
     }
     if (!c.rotation) {
-    const appearance = section('Spacing & border', stylePane);
+    const appearance = section('Spacing & appearance', stylePane);
     const spacing = node('div', 'field-grid'); appearance.append(spacing);
     numeric('Padding', c.padding, 0, 64, spacing, n => updateComponent(c => { c.padding = n; }));
     numeric('Block gap', c.gap, 0, 64, spacing, n => updateComponent(c => { c.gap = n; }));
-    const borderLabel = node('label', 'check'); const border = node('input'); border.type = 'checkbox'; border.checked = c.border;
-    border.onchange = () => updateComponent(c => { c.border = border.checked; }); borderLabel.append(border, document.createTextNode('Draw component border')); appearance.append(borderLabel);
+    appearanceChecks(c, appearance, updateComponent);
     }
     const refresh = section('Display updates', stylePane);
     select('Update method', c.refresh_hint ?? 'automatic', [['automatic', 'Automatic (recommended)'], ['partial', 'Partial when possible'], ['full', 'Full screen']], refresh, value => updateComponent(c => { c.refresh_hint = value as Component['refresh_hint']; }));
@@ -1393,7 +1406,7 @@ function physicalDisplayCaption(): string {
 function renderRefreshStatus() {
   const refresh = saved.refresh; const operation = refresh.active ?? refresh.last_completed;
   if (saved.mode === 'physical' && !viewingDraft && !designSession) $('canvas-caption').textContent = physicalDisplayCaption();
-  const reasons: Record<string, string> = { changed_area: 'Changed area', partial_unsupported: 'Full refresh required by display', unknown_baseline: 'Recovering display state', component_request: 'Requested by component', partial_limit: 'Partial update limit', maintenance_due: 'Maintenance interval reached', large_area: 'Large changed area' };
+  const reasons: Record<string, string> = { changed_area: 'Changed area', partial_unsupported: 'Full refresh required by display', unknown_baseline: 'Recovering display state', component_request: 'Requested by component', partial_limit: 'Partial update limit', maintenance_due: 'Maintenance interval reached', large_area: 'Large changed area', display_inverted: 'Whole display inverted' };
   const waitingAfterError = saved.last_error && !refresh.active;
   $('refresh-mode').textContent = !connected ? 'Refresh status unavailable' : waitingAfterError ? 'Display update failed' : operation ? `${operation.mode === 'full' ? 'Full' : 'Partial'} refresh${refresh.active ? ' in progress' : ' completed'}` : saved.mode==='physical'?'Physical display · awaiting a completed refresh':'Software simulator';
   $('refresh-detail').textContent = !connected ? 'Last completed frame retained.' : waitingAfterError ? `${saved.last_error}${refresh.wait_ms > 0 ? ` Retry in ${Math.ceil(refresh.wait_ms / 1000)} s.` : ''}` : saved.phase === 'paused' ? 'Quiet hours · Latest content waits until updates resume.' : saved.pending && !refresh.active ? `Latest content queued${refresh.wait_ms > 0 ? ` · Eligible in ${Math.ceil(refresh.wait_ms / 1000)} s` : ''}.` : operation ? `${refresh.active && operation.revision < saved.revision ? 'Newer saved layout queued · ' : ''}${reasons[operation.reason] ?? operation.reason} · ${refresh.partial_count} partial updates since full refresh` : 'No refresh operation since startup.';

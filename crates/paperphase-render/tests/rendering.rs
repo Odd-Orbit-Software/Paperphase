@@ -611,3 +611,102 @@ fn qr_modules_have_integral_scale_and_a_white_border_and_never_draw_clipped() {
     );
     assert_eq!(clipped.frame.is_black(9, 9), Some(false));
 }
+
+fn inversion_scene(inverted: bool) -> Layout {
+    let mut value = serde_json::to_value(layout()).unwrap();
+    // Unaligned edges exercise the partial head and tail bytes of each row.
+    value["components"][0]["rect"] = json!({"x":5,"y":3,"width":83,"height":90});
+    value["components"][0]["inverted"] = json!(inverted);
+    value["components"].as_array_mut().unwrap().push(json!({
+        "id":"note","rect":{"x":100,"y":0,"width":92,"height":96},"padding":4,"gap":2,"border":true,
+        "blocks":[{"id":"text","font_size":14,"source":{"kind":"literal","text":"Neighbour"}}]
+    }));
+    serde_json::from_value(value).unwrap()
+}
+
+#[test]
+fn inverted_component_flips_exactly_its_rectangle_including_the_status_band() {
+    let stale_at = 1_000;
+    let normal = Renderer::new()
+        .unwrap()
+        .render(&inversion_scene(false), &data(), stale_at)
+        .unwrap();
+    let inverted = Renderer::new()
+        .unwrap()
+        .render(&inversion_scene(true), &data(), stale_at)
+        .unwrap();
+    assert_eq!(inverted.components[0].state, DataState::Stale);
+    assert_eq!(normal.text, inverted.text);
+    let rect = Rect {
+        x: 5,
+        y: 3,
+        width: 83,
+        height: 90,
+    };
+    for y in 0..96 {
+        for x in 0..192 {
+            let before = normal.frame.is_black(x, y).unwrap();
+            let after = inverted.frame.is_black(x, y).unwrap();
+            if rect.contains(i64::from(x), i64::from(y)) {
+                assert_ne!(before, after, "pixel {x},{y} inside was not flipped");
+            } else {
+                assert_eq!(before, after, "pixel {x},{y} outside changed");
+            }
+        }
+    }
+    assert_eq!(
+        inverted.frame.difference_bounds(&normal.frame).unwrap(),
+        Some(rect)
+    );
+    let mut png = Vec::new();
+    inverted.frame.write_png(&mut png).unwrap();
+    assert!(!png.is_empty());
+}
+
+#[test]
+fn inversion_is_omitted_when_false_and_old_layouts_load_upright() {
+    let scene = inversion_scene(false);
+    assert!(!scene.components[0].inverted);
+    let saved = serde_json::to_value(&scene).unwrap();
+    assert!(saved["components"][0].get("inverted").is_none());
+    let saved = serde_json::to_value(inversion_scene(true)).unwrap();
+    assert_eq!(saved["components"][0]["inverted"], json!(true));
+}
+
+#[test]
+fn display_inversion_flips_every_pixel_and_inverted_components_keep_their_contrast() {
+    let at = 1_000;
+    let render = |display: bool, component: bool| {
+        let mut scene = inversion_scene(component);
+        scene.inverted = display;
+        Renderer::new()
+            .unwrap()
+            .render(&scene, &data(), at)
+            .unwrap()
+    };
+    let upright = render(false, false);
+    let screen = render(true, false);
+    let both = render(true, true);
+    let rect = Rect {
+        x: 5,
+        y: 3,
+        width: 83,
+        height: 90,
+    };
+    for y in 0..96 {
+        for x in 0..192 {
+            let plain = upright.frame.is_black(x, y).unwrap();
+            assert_ne!(plain, screen.frame.is_black(x, y).unwrap());
+            // An inverted component on an inverted display reads black on white.
+            let expected = if rect.contains(i64::from(x), i64::from(y)) {
+                plain
+            } else {
+                !plain
+            };
+            assert_eq!(both.frame.is_black(x, y).unwrap(), expected, "{x},{y}");
+        }
+    }
+    assert_eq!(upright.text, both.text);
+    let saved = serde_json::to_value(inversion_scene(false)).unwrap();
+    assert!(saved.get("inverted").is_none());
+}

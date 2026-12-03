@@ -36,7 +36,14 @@ to other users who can reach that port.
    rectangle is invalid. Dropping it restores the last valid position. Snap uses
    an eight-pixel grid. Numeric placement and arrow keys allow exact adjustments.
 3. Change content in **Content**. Use **Position** for geometry and **Style** for
-   typography, spacing and borders. Blocks flow vertically. Fonts retain their size
+   typography, spacing, borders and **Invert colours**. An inverted component is
+   white on black, which makes it stand out. Use it for one or two components:
+   large black areas can ghost more on e-paper. Some phones cannot scan an
+   inverted QR code. A rotating area cannot be inverted, but each of its items
+   can. To invert the whole screen, open **Display & pages** above the canvas
+   and select **Invert whole display**. Inverted components then show black on
+   white, so they still stand out. Switching it uses a full refresh. Blocks flow
+   vertically. Fonts retain their size
    as the component changes shape. Data blocks select a dataset, field, and row.
    Rendering warnings and stale-data information appear below the blocks.
 4. Use Undo/Redo or switch to On display to compare. Save writes the layout and

@@ -118,3 +118,21 @@ fn scheduled_pages_share_space_keep_pins_and_handle_midnight_and_dst() {
     scene.pages[1].components.clear(); // the overlapping second component is now pinned
     assert!(scene.validate().is_err());
 }
+
+#[test]
+fn rotating_area_cannot_be_inverted_but_its_items_can() {
+    let mut layout = scene();
+    layout.components[0].inverted = true;
+    assert!(
+        layout
+            .validate()
+            .unwrap_err()
+            .message
+            .contains("members' content and appearance")
+    );
+    let mut layout = scene();
+    layout.components[0].rotation.as_mut().unwrap().members[0].inverted = true;
+    layout.validate().unwrap();
+    let resolved = layout.resolve_rotations(&BTreeMap::new()).unwrap();
+    assert!(resolved.components[0].inverted);
+}

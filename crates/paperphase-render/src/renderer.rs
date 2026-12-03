@@ -230,6 +230,14 @@ impl Renderer {
             }
             reports.push(report);
         }
+        if layout.inverted {
+            frame.invert(Rect {
+                x: 0,
+                y: 0,
+                width: frame.width(),
+                height: frame.height(),
+            });
+        }
         Ok(RenderedFrame {
             text: sections.join("\n\n"),
             frame,
@@ -244,6 +252,9 @@ impl Renderer {
         values: &[String],
         report: &mut ComponentReport,
     ) {
+        if component.inverted {
+            frame.white(component.rect);
+        }
         if component.border {
             frame.outline(component.rect);
         }
@@ -378,6 +389,9 @@ impl Renderer {
                 rect: None,
             };
             self.text(frame, label, &style, clip);
+        }
+        if component.inverted {
+            frame.invert(component.rect);
         }
     }
 

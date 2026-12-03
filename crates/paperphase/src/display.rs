@@ -56,6 +56,7 @@ pub(crate) enum Reason {
     PartialLimit,
     MaintenanceDue,
     LargeArea,
+    DisplayInverted,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -200,6 +201,8 @@ impl Controller {
             maintenance
         } else if !self.profile.partial {
             Some(Reason::PartialUnsupported)
+        } else if old.inverted != new.inverted {
+            Some(Reason::DisplayInverted)
         } else if new.components.iter().any(|c| {
             c.refresh_hint == RefreshHint::Full
                 && changed_inside(previous, desired, c.rect, dirty_region)
@@ -450,6 +453,47 @@ mod tests {
                 .unwrap()
                 .reason,
             Reason::ComponentRequest
+        );
+    }
+
+    #[test]
+    fn switching_display_inversion_always_requests_a_full_refresh() {
+        let old = scene("Same");
+        let mut new = old.clone();
+        new.inverted = true;
+        let mut controller = Controller::new();
+        controller.profile.max_partial_area_percent = 100;
+        let policy = RefreshPolicy {
+            max_partial_area_percent: 100,
+            ..RefreshPolicy::default()
+        };
+        let (before, after) = (frame(&old), frame(&new));
+        let plan = controller
+            .plan(&before, &after, &old, &new, &policy, Instant::now())
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            (plan.mode, plan.reason),
+            (Mode::Full, Reason::DisplayInverted)
+        );
+        let mut edited = new.clone();
+        edited.components[0].blocks[0].source = paperphase_core::TextSource::Literal {
+            text: "Next".into(),
+        };
+        assert_eq!(
+            controller
+                .plan(
+                    &after,
+                    &frame(&edited),
+                    &new,
+                    &edited,
+                    &policy,
+                    Instant::now()
+                )
+                .unwrap()
+                .unwrap()
+                .mode,
+            Mode::Partial
         );
     }
 

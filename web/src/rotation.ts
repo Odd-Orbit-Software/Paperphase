@@ -7,7 +7,7 @@ export function fitsArea(item: Component, area: Component): boolean {
 export function validRotation(area: Component): boolean {
   const r = area.rotation;
   if (!r) return validElements(area);
-  return area.blocks.length === 0 && area.padding === 0 && area.gap === 0 && !area.border
+  return area.blocks.length === 0 && area.padding === 0 && area.gap === 0 && !area.border && !area.inverted
     && (area.content_layout ?? 'flow') === 'flow' && r.members.length >= 1 && r.members.length <= 8
     && Number.isInteger(r.interval_secs) && r.interval_secs >= 5 && r.interval_secs <= 86400
     && new Set(r.members.map(item => item.id)).size === r.members.length

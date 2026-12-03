@@ -360,6 +360,7 @@ impl ConnectorCatalog {
                         width: c.rect.width,
                         height: c.rect.height,
                     },
+                    inverted: false,
                     components: vec![c.clone()],
                 }
                 .validate()?;

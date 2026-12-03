@@ -72,6 +72,32 @@ impl Frame {
         }
     }
 
+    /// Flip every pixel inside `rect`, clipped to the frame, a byte at a time.
+    pub(crate) fn invert(&mut self, rect: Rect) {
+        let left = rect.x.min(self.width);
+        let right = rect.right().min(u64::from(self.width)) as u32;
+        let bottom = rect.bottom().min(u64::from(self.height)) as u32;
+        if left >= right {
+            return;
+        }
+        let first = left as usize / 8;
+        let last = (right - 1) as usize / 8;
+        let head = 0xffu8 >> (left % 8);
+        let tail = 0xffu8 << (7 - (right - 1) % 8);
+        for y in rect.y.min(self.height)..bottom {
+            let row = &mut self.bits[y as usize * self.stride..][..self.stride];
+            if first == last {
+                row[first] ^= head & tail;
+            } else {
+                row[first] ^= head;
+                for byte in &mut row[first + 1..last] {
+                    *byte = !*byte;
+                }
+                row[last] ^= tail;
+            }
+        }
+    }
+
     pub(crate) fn outline(&mut self, rect: Rect) {
         for x in rect.x..rect.right() as u32 {
             self.ink(i64::from(x), i64::from(rect.y), rect);

@@ -75,6 +75,10 @@ pub struct Layout {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pages: Vec<crate::DisplayPage>,
     pub components: Vec<Component>,
+    /// Flip the whole frame after drawing. Inverted components flip again,
+    /// so they stay in contrast with the rest of the display.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub inverted: bool,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -90,6 +94,9 @@ pub struct Component {
     pub gap: u16,
     #[serde(default)]
     pub border: bool,
+    /// Draw white on black by flipping every pixel in the component rectangle.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub inverted: bool,
     #[serde(default)]
     pub content_layout: ContentLayout,
     #[serde(default)]
@@ -361,6 +368,7 @@ impl Layout {
                         && component.padding == 0
                         && component.gap == 0
                         && !component.border
+                        && !component.inverted
                         && component.content_layout == ContentLayout::Flow,
                     &path,
                     "a rotating area uses its members' content and appearance",
@@ -402,6 +410,7 @@ impl Layout {
                         },
                         pages: vec![],
                         components: vec![member.clone()],
+                        inverted: false,
                     };
                     scene.validate().map_err(|error| crate::ValidationError {
                         path: member_path.clone(),

@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+## 1.2.0 — inverted components and display
+
+### Inverted components and display
+
+Components can be drawn white on black with **Invert colours** in the Style tab.
+The renderer flips the component rectangle after drawing, so borders, text,
+icons and the stale-data band stay aligned and readable. A rotating area cannot
+be inverted, but its items can. The editor warns that inverted QR codes may not
+scan. **Invert whole display** in **Display & pages** flips the whole frame.
+Inverted components flip again, so they stay in contrast. Switching it always
+uses a full refresh with the reason `display_inverted`. See the [plan](docs/planning/inverted-components.md) and
+[design](docs/design/inverted-components.md).
+
+Desktop validation passed `sh scripts/check.sh` with 249 Rust tests and 18
+Python tests, and 77 Chromium tests. Ghosting from inverted components and
+whole inverted displays on the physical panel is not yet checked.
+
 ## 1.1.0 — documentation rewrite and printable frame
 
 ### Public documentation and product reviews

@@ -519,6 +519,73 @@ test('refresh requests and maintenance settings persist while host policy contro
   await page.getByRole('button', { name: 'Discard', exact: true }).click();
 });
 
+test('inverting a component saves, renders on the display and can be turned off', async ({ page, request }) => {
+  const waitIdle = async () => {
+    await expect(page.getByRole('button', { name: 'Edit layout' })).toBeVisible();
+    await expect.poll(async () => (await (await request.get('/api/state')).json()).phase).toBe('idle');
+    return (await request.get('/api/state')).json();
+  };
+  const invert = async (checked: boolean) => {
+    await page.getByRole('button', { name: 'Edit layout' }).click();
+    await selectComponent(page, 'header');
+    await properties(page, 'Style');
+    const box = page.getByLabel('Invert colours (white on black)', { exact: true });
+    if (!await box.isVisible()) await page.locator('#inspector-pane-style details summary').first().click();
+    await box.setChecked(checked);
+    await page.getByRole('button', { name: 'Save to display' }).click();
+    return waitIdle();
+  };
+  await page.goto('/');
+  const upright = await (await request.get('/api/display.png')).body();
+  let state = await invert(true);
+  const header = state.layout.components.find((c: { id: string }) => c.id === 'header');
+  expect(header.inverted).toBe(true);
+  const shown = await (await request.get('/api/display.png')).body();
+  expect(shown.equals(upright)).toBe(false);
+  const preview = await (await request.post('/api/preview', { data: state.layout })).json();
+  expect(shown).toEqual(Buffer.from(preview.png_base64, 'base64'));
+  if (process.env.CAPTURE_SCREENSHOTS === '1') await page.screenshot({ path: '../docs/design/images/inverted-component.png' });
+  state = await invert(false);
+  expect(state.layout.components.find((c: { id: string }) => c.id === 'header')).not.toHaveProperty('inverted');
+  expect(await (await request.get('/api/display.png')).body()).toEqual(upright);
+});
+
+test('whole-display inversion uses a full refresh and keeps inverted components in contrast', async ({ page, request }) => {
+  const waitIdle = async () => {
+    await expect(page.getByRole('button', { name: 'Edit layout' })).toBeVisible();
+    await expect.poll(async () => (await (await request.get('/api/state')).json()).phase).toBe('idle');
+    return (await request.get('/api/state')).json();
+  };
+  const screenBox = () => page.getByLabel('Invert whole display (white on black)', { exact: true });
+  await page.goto('/');
+  const upright = await (await request.get('/api/display.png')).body();
+  await page.getByRole('button', { name: 'Edit layout' }).click();
+  await page.locator('#display-pages summary').click();
+  await screenBox().check();
+  await page.getByRole('button', { name: 'Save to display' }).click();
+  let state = await waitIdle();
+  expect(state.layout.inverted).toBe(true);
+  expect(state.refresh.last_completed.mode).toBe('full');
+  expect(state.refresh.last_completed.reason).toBe('display_inverted');
+  await expect(page.locator('#refresh-detail')).toContainText('Whole display inverted');
+  const inverted = await (await request.get('/api/display.png')).body();
+  expect(inverted.equals(upright)).toBe(false);
+  const contrast = structuredClone(state.layout);
+  contrast.components.find((c: { id: string }) => c.id === 'header').inverted = true;
+  const both = await (await request.post('/api/preview', { data: contrast })).json();
+  const plain = structuredClone(contrast); delete plain.inverted;
+  const componentOnly = await (await request.post('/api/preview', { data: plain })).json();
+  expect(both.png_base64).not.toBe(componentOnly.png_base64);
+  if (process.env.CAPTURE_SCREENSHOTS === '1') await page.screenshot({ path: '../docs/design/images/inverted-display.png' });
+  await page.getByRole('button', { name: 'Edit layout' }).click();
+  if (!await screenBox().isVisible()) await page.locator('#display-pages summary').click();
+  await screenBox().uncheck();
+  await page.getByRole('button', { name: 'Save to display' }).click();
+  state = await waitIdle();
+  expect(state.layout).not.toHaveProperty('inverted');
+  expect(await (await request.get('/api/display.png')).body()).toEqual(upright);
+});
+
 test('refresh status distinguishes failure backoff from an active recovery operation', async ({ page, request }) => {
   // Feed the UI realistic error/recovery metadata; driver fault handling is
   // independently exercised by the Rust scheduler tests.
