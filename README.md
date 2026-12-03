@@ -18,6 +18,8 @@ Put your next tram, the afternoon forecast and your first meeting on a screen yo
 
 [User guide](https://odd-orbit-software.github.io/Paperphase/) · [Developer guide](https://odd-orbit-software.github.io/Paperphase/design/developer-guide/) · [Releases](https://github.com/Odd-Orbit-Software/Paperphase/releases) · [Licence](LICENCE.md)
 
+Try the [simulator](docs/usage/simulator.md) or [browser editor](docs/usage/desktop-editor.md) on your computer.
+
 ---
 
 <a href="https://oddorbit.software"><img src="web/assets/brand/odd-orbit.png" width="48" height="48" alt="Odd Orbit Software"></a>

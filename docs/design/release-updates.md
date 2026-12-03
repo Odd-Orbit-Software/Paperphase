@@ -1,10 +1,8 @@
 # Release updates and independent recovery
 
-Status: implemented on `release-updates`; validation is recorded below as it is
-completed. The first signed experimental release, `v0.1.0-foundation.1`, was
-published on 2026-11-21 from commit `2f92ef7`. The foundation application/package
-version remains `0.1.0`. The centered follow-up `v0.1.0-foundation.2` was
-published from commit `e734554` and qualified on the same Pi.
+The `release-updates` branch introduced signed updates. The foundation application and package version remains `0.1.0`.
+The first experimental release, `v0.1.0-foundation.1`, shipped on 21 November 2026 from commit `2f92ef7`.
+The follow-up, `v0.1.0-foundation.2`, centered the update notice. It shipped from `e734554` and passed qualification on the same Pi.
 
 ## Updating several installed targets
 
@@ -19,9 +17,8 @@ application, so the existing supervisor protocol also works for a batch.
 
 A foundation tag starts two read-only jobs. One runs the ordinary repository
 checks on the tagged commit, including the embedded editor asset comparison.
-The other checks tag ancestry on `main`, builds on a native ARM64 runner and
-passes the executables and Wasm modules to the publisher as a run-scoped
-artifact. The `pi-release` environment grants the publisher its signing secret.
+The other job checks tag ancestry on `main` and builds on a native ARM64 runner.
+It passes the executables and Wasm modules to the publisher in an artifact for that run. The `pi-release` environment grants the publisher its signing secret.
 
 Foundation.3 published 24 assets using the initial bundled release format.
 Each plugin now owns its Cargo package version. A tag such as
@@ -48,7 +45,7 @@ before making a pre-release visible to update discovery.
 
 `paperphase-update-agent` supervises a normal `paperphase serve` child. Its
 bootstrap executable and operator configuration stay outside writable release
-slots. The LAN app prepares requests; the supervisor owns backup, activation,
+slots. The LAN app prepares requests. The supervisor owns backup, activation,
 restart, health approval and rollback. No LAN route can select an arbitrary
 executable, shell command, filesystem destination or service-control action.
 
@@ -57,18 +54,18 @@ directory, original serve arguments, loopback health URL, read-only status port
 and registered targets. Each target identifies a repository, trusted Ed25519
 public keys, application platform or plugin ABI/identity, and an operator's local
 baseline. `Active` selects immutable verified release directories per target.
-Plugin slots override only Wasm/icon paths; host-owned source URLs, auth-setting
+Plugin slots override only Wasm/icon paths. Host-owned source URLs, auth-setting
 bindings, reference archives and budgets retain their original registrations.
-This first flow updates already registered plugins; new plugin contracts and
+This first flow updates already registered plugins. New plugin contracts and
 permission onboarding remain separate platform work.
 
 A private `Job` records target, phase, signed manifest, previous `Active`, backup
 completion and the acknowledged Updating frame hash. Each job has a random
-128-bit ID and a private directory. Atomic file replacement commits records;
-files are synced before rename. A post-commit directory-sync failure is logged
+128-bit ID and a private directory. Atomic file replacement commits records.
+Files are synced before rename. A post-commit directory-sync failure is logged
 without pretending the old record remains current. Single-agent/workspace locks
 and one active transaction prevent concurrent activations. All JSON records have
-read/write limits; no private state values appear in public progress.
+read/write limits. No private state values appear in public progress.
 
 ```mermaid
 sequenceDiagram
@@ -100,13 +97,11 @@ A `.ppkg` begins with `PAPERPHASE-PKG1`, a bounded JSON-envelope length and an
 Ed25519-signed manifest encoded without reserialization. One gzip stream then
 contains the exact ordered regular-file payloads. The manifest binds repository,
 release tag, package version, build, updater protocol 1, state schema 1, target,
-every filename, byte count and SHA-256. Filenames come from a small fixed set:
-`paperphase` for native apps; `plugin.wasm` and named icon assets for plugins;
-optional bundled `NOTICE.txt`. Paths, links, caches, hooks and undeclared trailing
+every filename, byte count and SHA-256. A native package contains `paperphase`. A plugin contains `plugin.wasm` and can include named icon assets. A package can also contain `NOTICE.txt`. Paths, links, caches, hooks and undeclared trailing
 bytes are rejected. Extraction uses new private directories and bounded chunks.
 
 Limits are 64 MiB compressed, 128 MiB expanded, 64 KiB envelope, and 8 MiB for a
-plugin payload; the existing runtime's lower 2 MiB module limit also applies.
+plugin payload. The existing runtime's lower 2 MiB module limit also applies.
 A native package must match this host's 64-bit Linux ELF architecture and answer
 a bounded `update-capabilities` probe without opening private state/network/GPIO.
 The probe checks platform, updater/state protocol and plugin ABI, including
@@ -124,10 +119,8 @@ release-asset destinations.
 GitHub discovery uses the configured repository, excludes drafts and defaults
 to normal releases. Experimental releases require explicit opt-in. Installed targets share each page of
 release metadata fetched for their repository. A supplied release page
-must belong to the configured repository. Downloads build canonical release
-asset URLs, follow only bounded HTTPS redirects among supported GitHub hosts,
-and verify declared length and any GitHub-provided SHA-256 in addition to the
-publisher signature. Connector authentication, cookies and environment proxies
+must belong to the configured repository. The downloader constructs the release asset URL and limits HTTPS redirects to supported GitHub hosts.
+It checks the declared length, any SHA-256 from GitHub and the publisher signature. Connector authentication, cookies and environment proxies
 are never attached. The API contract is documented by GitHub's
 [release endpoints](https://docs.github.com/en/rest/releases/releases) and
 [asset endpoints](https://docs.github.com/en/rest/releases/assets).
@@ -136,7 +129,7 @@ are never attached. The API contract is documented by GitHub's
 
 After seeing the real Updating message, the owner requested centered placement.
 The heading and supporting copy use the existing center text alignment. A first
-render measures the visible ink, including font bearings and line wrapping; a
+render measures the visible ink, including font bearings and line wrapping. A
 second render moves the group to the vertical center. The maintenance scene
 keeps the existing wording, readable font sizes and full-update behavior.
 
@@ -154,15 +147,14 @@ Preparing a package does not change the saved layout or completed frame. A
 verified package requests a full Updating presentation through the existing
 worker. On the qualified partial profile it skips routine spacing for the notice and
 restoration. It waits for active operations and retries failures as full recovery. Explicit update maintenance may
-show its notice during quiet hours; normal output afterward follows saved quiet
+show its notice during quiet hours. Normal output afterward follows saved quiet
 hours. Data/clock/rotation frames cannot overwrite the notice. Save/config writes
-are locked during maintenance; the layout draft must be saved/discarded before
+are locked during maintenance. The layout draft must be saved/discarded before
 an owner can start an update. Automatic provider/reference fetching pauses during
 maintenance and startup probation, retaining persisted cooldowns across restart.
 
-The supervisor independently re-verifies the staged package, stops the child,
-backs up regular private files (1 GiB bound) and records backup completion before
-selecting the new slot. It rejects unsupported schema migrations. A child starts
+The supervisor verifies the staged package again. It stops the child and backs up regular private files, up to 1 GiB.
+It records backup completion before selecting the new slot. It rejects unsupported schema migrations. A child starts
 with normal output held until health approval. Health requires initialized
 runtime/editor, expected launch ID and process ID, and a short stable ready
 period within 180 seconds. Process start-time records and a parent watcher let a
@@ -185,9 +177,8 @@ job records allow another cleanup attempt after a partial removal.
 The read-only supervisor endpoint survives main-app replacement. It exposes only
 public transaction progress and limits browser CORS reads to the same hostname
 and configured app port. The editor CSP permits that specific status origin.
-The editor polls the workspace after a restart. Once the service releases its
-update lock and the update job finishes, the editor clears HTTP 423 notices,
-restores controls and retries any deferred preview using the current draft.
+The editor polls the workspace after a restart. The editor waits for the service to release its update lock and for the job to finish.
+It clears HTTP 423 notices, restores controls and retries any deferred preview with the current draft.
 Saves and manual refreshes still require an explicit owner action. Other errors
 stay visible. Bundled setup/recovery help
 is served by both processes, so recovery guidance is available during downtime.
@@ -198,7 +189,7 @@ Device → Updates preserves DESIGN.md's paper/green system. Owners check,
 review versions/notes, then confirm one explicit update/restart. Experimental
 channels, a specific release URL and signed package upload sit under Advanced.
 Unsaved layout changes remain available and prevent installation. Stable focus
-identities distinguish targets; accepted updates reveal/focus progress once,
+identities distinguish targets. Accepted updates reveal/focus progress once,
 while polling preserves position. The current Device subsection is visibly
 selected. Terminal states distinguish success, unchanged installation, successful
 rollback and required SSH recovery. The helper reports progress independently
@@ -226,7 +217,7 @@ and [bundled operator help](images/release-updates-help.png).
   the existing suite and updater regression runs.
 - Fresh UX review requested keyboard identity, reveal-on-start progress,
   subsection selection and completed documentation. All four fixes were scored
-  resolved; the finish reviewer returned `ship` for that fix batch, including
+  resolved. The finish reviewer returned `ship` for that fix batch, including
   the bundled help at desktop and mobile widths.
 - ARM64 release compilation passed. On the Zero 2 W with the V2/Rev2.3 panel,
   real browser uploads activated a signed synthetic plugin and native app under
@@ -236,21 +227,21 @@ and [bundled operator help](images/release-updates-help.png).
 - A signed native fixture passed capability preflight but deliberately exited
   during startup. The Pi supervisor restored both previous active slots and
   compatible data under the actual namespace permissions. The browser displayed
-  Previous version restored; same-host supervisor reads returned 200. Panel
+  Previous version restored. Same-host supervisor reads returned 200. Panel
   operations retained the 180-second floor. Synthetic packages used the explicit
   `validation/paperphase` identity and were not public GitHub releases.
 - The regular installation was backed up, its owner layout hash stayed unchanged,
   and the managed regular unit was started with all nine plugin registrations.
-  The recovery full refresh acknowledged owner revision 5; output returned idle
+  The recovery full refresh acknowledged owner revision 5. Output returned idle
   without error, and both regular services remained active with the main service
   enabled. The owner later confirmed the real Updating message during the
   published-release qualification on 2026-11-21.
 - On 2026-11-21 the owner authorized publication. Source commit `2f92ef7` was
   pushed on `release-updates` and tagged `v0.1.0-foundation.1`. Its 24 assets
   include ten signed packages, public manifests/build identity/checksums and a
-  bootstrap archive. Independent Ed25519/payload checks passed; all 24 GitHub
+  bootstrap archive. Independent Ed25519/payload checks passed. All 24 GitHub
   SHA-256 digests matched local files. Branch CI passed. The tag run initially
-  hit one designer-focus assertion; its rerun passed.
+  hit one designer-focus assertion. Its rerun passed.
 - The real Pi browser excluded the pre-release on the normal channel and found
   all ten targets after experimental opt-in. The app downloaded from GitHub,
   verified, acknowledged Updating, backed up state and restarted healthy. Owner
@@ -262,7 +253,7 @@ and [bundled operator help](images/release-updates-help.png).
   healthy. Their downloaded hashes matched the signed public assets. Both source
   branch/tag CI runs passed. The owner confirmed the centered physical notice and
   correct restored weather information/icons. The final full refresh restored
-  revision 5 without error; the three saved-file fingerprints remained unchanged.
+  revision 5 without error. The three saved-file fingerprints remained unchanged.
 - Real Google-account longevity and longer optical panel qualification remain
   separately recorded foundation work.
 

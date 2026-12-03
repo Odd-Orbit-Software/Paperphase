@@ -10,6 +10,6 @@ npm tarball was checked against that integrity before extracting these files.
 
 `icons.json` and `icons-{16,24,32,48,64}.png` are generated monochrome atlases.
 Rebuild using `node plugins/weather/tools/build-icons.mjs` from the repo root.
-Original files are unmodified; generated atlases rasterise and threshold them.
+The helper preserves the original files. It rasterises each image and applies a threshold to produce the monochrome atlases.
 Some conditions intentionally share drawings. See the complete mapping in
 `sources.json` and the [design](../../../docs/design/plugin-icons.md).

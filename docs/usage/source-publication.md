@@ -1,7 +1,6 @@
 # Source publication audit
 
-Audit date: 2026-11-15. This is a review of the current local source candidate
-and reachable Git history, not a permanent certification of later changes.
+This audit covers the source candidate and the Git history reachable on 15 November 2026. Later changes need a separate review.
 
 ## Result
 
@@ -27,9 +26,7 @@ Three live Google credential values were compared using one-way fingerprints
 against token-like literals in 559 source/history text versions. No matches were
 found. Secret values stayed on the Pi and were not returned to the session.
 The new screenshots and credential-related settings screenshots were visually
-reviewed; fields are blank and display/agenda data are fixtures. Some examples
-show local usernames/paths and private LAN addresses; these are metadata, not
-credentials. The callback domain is intentionally public.
+reviewed. Fields are blank and display/agenda data are fixtures. At the time of this audit, some examples showed local paths and LAN addresses. The callback domain is intentionally public.
 
 ## Keeping private files out
 
@@ -42,10 +39,10 @@ five public-source/example checks passed.
 Ignore rules do not remove files already committed, block assistant access or
 prevent an explicit forced add. Keep real credentials outside the source tree,
 and review the exact staged files before publishing. Scan later changes and
-review screenshots separately; text scanners do not establish what an image
+review screenshots separately. Text scanners do not establish what an image
 contains. Keep scanner reports containing findings private and redacted.
 
 The local redacted audit evidence is under the ignored
 `.paperphase/github-publication-audit-2026-11-15/` directory. No commit or push
 was performed by this audit. Runtime validation remains the separately recorded
-166 Rust tests and 20 browser tests; this audit changed ignore rules and docs.
+166 Rust tests and 20 browser tests. This audit changed ignore rules and docs.

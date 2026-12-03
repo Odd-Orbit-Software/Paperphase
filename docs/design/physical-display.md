@@ -1,12 +1,9 @@
 # Physical display backend
 
-The explicit `--display waveshare-v2` backend connects the shared compositor and
-refresh worker to the owner's monochrome Waveshare 7.5-inch V2 / Rev2.3 HAT.
-The default remains `simulator`; opening the desktop editor never probes GPIO.
-The `waveshare-v2` profile supports full refresh only. The explicit
-`waveshare-v2-partial` profile enables the tested sleep/wake partial path on
-this panel; fast refresh and longer maintenance/ghosting qualification remain
-separate work.
+The default backend, `simulator`, starts the editor without accessing GPIO.
+For the tested monochrome Waveshare 7.5-inch V2 panel and Rev2.3 HAT, `--display waveshare-v2` enables full refresh.
+The compositor and refresh worker also support `waveshare-v2-partial`. That profile uses the tested partial update after sleep.
+Fast refresh and long-term checks for ghosting and maintenance remain open.
 
 ## Read the displayed frame
 
@@ -31,13 +28,13 @@ is isolated and disables bytecode writes. Each invocation gets a private writabl
 working directory because lgpio creates notification files in its working directory.
 
 The adapter uses the proven BCM GPIO mapping and four-wire SPI0/CE0 at 4 MHz.
-Every BUSY wait is bounded to 20 seconds; the Python operation budget is 75 seconds,
+Every BUSY wait is bounded to 20 seconds. The Python operation budget is 75 seconds,
 with an 80-second parent watchdog. A refresh must observe BUSY, complete sleep and
 release power/GPIO. Acknowledgement includes the exact packed-frame SHA-256.
 Failures retain the previous completed image and require full recovery. The
 watchdog reaps stalled children and attempts bounded emergency power release.
 The inherited stdin lock keeps ownership through an abrupt parent exit until the
-worker ends; BUSY waiting also detects a lost parent.
+worker ends. BUSY waiting also detects a lost parent.
 
 ```mermaid
 flowchart LR
@@ -58,8 +55,8 @@ flowchart LR
 180-second retry floor. Component partial preferences cannot override the profile.
 Unchanged pixels skip hardware work once the baseline is known unless physical
 health cleanup is due. Saves,
-background fetches and clock deadlines reuse the existing desired/completed queue;
-missed intermediate changes are not replayed. Quiet hours stop new operations,
+background fetches and clock deadlines reuse the existing desired/completed queue.
+Missed intermediate changes are not replayed. Quiet hours stop new operations,
 while an already active operation may finish.
 
 A private adjacent `workspace.display.json` journal stores a restart deadline and
@@ -67,7 +64,7 @@ an optional completed record: layout, revision, packed-frame base64 and completi
 time. Before energising the panel, an atomic write reserves the interval plus the
 maximum operation budget. Failure to write this record prevents hardware access.
 After hardware success, memory acknowledges the actual completed image even if
-writing the new receipt fails; a separate recovery-storage warning reports that
+writing the new receipt fails. A separate recovery-storage warning reports that
 condition. The previous persisted record remains conservative for restart.
 
 On restart the hardware baseline is unknown. A valid receipt supplies a labelled
@@ -88,7 +85,7 @@ a 100-second stop timeout so SIGTERM does not prematurely interrupt the adapter.
 ## Vendor basis and validation limits
 
 The driver package is pinned to Waveshare commit
-`d28b3c4cfc78eef1c6cd6e6e3013654e449d2864`; upstream license notices stay with it.
+`d28b3c4cfc78eef1c6cd6e6e3013654e449d2864`. Upstream license notices stay with it.
 The [vendor manual](https://www.waveshare.com/wiki/7.5inch_e-Paper_HAT_Manual)
 recommends conservative full-refresh spacing and sleep between operations.
 The [pinned reference](https://github.com/waveshareteam/e-Paper/blob/d28b3c4cfc78eef1c6cd6e6e3013654e449d2864/RaspberryPi_JetsonNano/python/lib/waveshare_epd/epd7in5_V2.py)
@@ -104,7 +101,7 @@ from Pi electrical results and the owner's visual confirmation.
 
 On 2026-11-15 the boot-enabled service completed startup, source-driven and
 timed clock full updates. The first refresh took 5.743 seconds (8.670 seconds
-for the complete adapter operation); the owner confirmed a readable image.
+for the complete adapter operation). The owner confirmed a readable image.
 Five successive measured full refreshes were 5.740–5.744 seconds and were
 spaced approximately 189 seconds apart including the operation. A graceful
 restart restored the reference image, kept its cooldown, and required a full
@@ -120,7 +117,7 @@ quiet-hours transitions, power interruption or long-term ghosting.
 These are actual compiled-editor captures with a synthetic layout and mocked
 physical status, not photographs or evidence of panel output. The existing
 paper/green design system is preserved. Eligibility and retry messages appear
-beside the preview, including on mobile; advanced refresh controls remain in
+beside the preview, including on mobile. Advanced refresh controls remain in
 Device settings. The Impeccable finish reviewer scored the one requested fix
 (visible cooldown/retry explanation) resolved across desktop, laptop and mobile.
 
@@ -148,7 +145,7 @@ addition to the electrical acknowledgement.
 ### First rectangle operation — 2026-11-15
 
 The 160×48 window at 8,385 completed electrically with a 960-byte payload.
-The full baseline took 5.746 seconds; the partial transfer/BUSY operation took
+The full baseline took 5.746 seconds. The partial transfer/BUSY operation took
 0.418 seconds, with BUSY asserted for 0.307 seconds. The combined bounded
 operation took 9.178 seconds and acknowledged sleep and GPIO/power release.
 The owner confirmed the white-on-black **PART B** marker was correct and
@@ -164,8 +161,8 @@ owner confirmed the slower 15-second observation sequence: reversal, clearing,
 re-addition and unchanged outside content.
 
 `--display waveshare-v2-partial` connects that path to the shared controller.
-It uses a 180-second automatic interval and retry floor, allows at most three partials,
-and promotes changes above 40% of the display or older than 30 minutes to full.
+It uses a 180-second minimum for automatic updates and retries. It permits up to three partial refreshes.
+Changes above 40% of the display or past the 30-minute age limit require a full refresh.
 Saved policies can be stricter. Startup, failure and unknown baseline always
 require full recovery. Each partial invocation validates the previous/desired
 frames and window, then acknowledges both hashes, exact region and byte count
@@ -174,7 +171,7 @@ and drains on shutdown exactly as for full updates.
 
 The supplied Pi unit selects this explicit profile on the confirmed test panel.
 Switch to `waveshare-v2` for full-only output. Longer integrated-cycle evidence
-is recorded separately; these short optical checks do not establish lifetime
+is recorded separately. These short optical checks do not establish lifetime
 performance or all panel variants.
 
 The profile's owner-facing explanation was reviewed in actual compiled desktop
@@ -201,13 +198,13 @@ noticeable leftover text or ghosting.
 The later completion intervals were 183.356, 184.207 and 189.431 seconds,
 including each new worker's operation. No saved layout, connection or account
 configuration changed during this observation. Both service units remained
-active and enabled. This bounded cycle establishes the tested path and cap;
-it does not establish overnight/lifetime ghosting, all temperatures, fast
+active and enabled. This bounded cycle establishes the tested path and cap.
+It does not establish overnight/lifetime ghosting, all temperatures, fast
 waveforms or interrupted-power recovery.
 
 The subsequent [screen-health change](refresh-controller.md#component-choices-and-scheduled-physical-cleanup)
 makes count/time cleanup independent of content changes. Physical profiles now
 queue full refresh at the shared count limit or full-age deadline even when
-pixels are unchanged; component preferences cannot postpone it. The original
+pixels are unchanged. Component preferences cannot postpone it. The original
 12-minute Pi result above predates this scheduler change. Accelerated desktop
 static/failure/quiet-hours checks are recorded separately from Pi observations.

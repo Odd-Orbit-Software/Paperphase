@@ -93,7 +93,8 @@ paths and serve arguments. Do not copy publisher private keys to an image.</p>
 <ol>
 <li>Create private <code>bootstrap/</code> and <code>managed/</code> directories under the installation root.</li>
 <li>Place the application at <code>bin/paperphase</code> and the supervisor at <code>bootstrap/paperphase-update-agent</code>. Keep the existing <code>live/</code> data.</li>
-<li>Check each Wasm path in the bindings file. Relative paths start at the directory containing the file.</li>
+<li>Check each Wasm path in the bindings file. Relative paths start at the directory containing the file.
+Absolute module paths also work. See the <a href="https://github.com/Odd-Orbit-Software/Paperphase/blob/main/docs/planning/architecture-review-2026-12-01.md">earlier path-resolution review</a>.</li>
 <li>Run the command from the source checkout. Replace the example paths with your installation paths.</li>
 </ol>
 <pre><code class="language-sh">python3 scripts/configure-updates.py \

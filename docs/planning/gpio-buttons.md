@@ -1,8 +1,7 @@
 # Physical display buttons
 
-Support zero to four optional momentary buttons on the Pi Zero 2 W. Each input
-has a configurable action in Device settings. The current Waveshare V2 profile
-uses the following header pins.
+Plan for up to four optional momentary buttons on the Pi Zero 2 W.
+Owners will assign each button an action in Device settings. The table lists pins used by the Waveshare V2 profile.
 
 | HAT signal | BCM GPIO | Physical header pin |
 | --- | ---: | ---: |
@@ -14,9 +13,8 @@ uses the following header pins.
 | Busy | 24 | 18 |
 | HAT power control | 18 | 12 |
 
-These four proposed inputs are outside the HAT wiring and SPI0 bus. A pin
-assignment is board-specific. Kernel overlays, other accessories and the
-physical reach of a stacked HAT can affect availability.
+The owner confirmed that the Waveshare HAT is the only hardware connected to
+this Pi. Its documented wiring leaves these four GPIOs available for buttons.
 
 | Input | BCM GPIO | Physical header pin | Suggested default |
 | --- | ---: | ---: | --- |
@@ -26,10 +24,9 @@ physical reach of a stacked HAT can affect availability.
 | 4 | 26 | 37 | Pause or resume automatic page rotation |
 
 With the current image, inspect the candidate functions using
-`for pin in 5 6 16 26; do pinctrl get "$pin"; done`. Check `gpioinfo` for line
-consumers and check the wiring for existing accessories before connecting.
-An input reading alone cannot identify everything wired to the pin. These candidates have been checked against the documented wiring. Live line
-ownership and installed accessories still need confirmation. Wire each normally open button
+`for pin in 5 6 16 26; do pinctrl get "$pin"; done`. Live software ownership
+is still unverified. Check `gpioinfo` for any driver claiming a proposed input.
+Wire each normally open button
 between its GPIO and ground (for example physical pin 39). Enable the internal
 pull-up and detect a press on the falling edge.
 

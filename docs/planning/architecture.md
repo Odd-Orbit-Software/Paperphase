@@ -1,14 +1,12 @@
 # Architecture plan
 
-Status: agreed architectural boundaries and outstanding design work. No
-hardware benchmark has been completed. The first
-[plugin validation harness](../design/plugin-foundation.md) is implemented;
-detailed contracts below still identify outstanding work rather than fixing the
-final API or runtime choice.
+This plan records the agreed boundaries between the host, plugins, editor and display.
+The [plugin harness](../design/plugin-foundation.md) implements the first checks. The contracts below describe proposed behavior where decisions remain open.
+For measurements collected after this plan, see the [Pi validation results](../usage/foundation-harness.md#foundation-progress).
 
 The [shared data model and monochrome renderer](../design/data-and-rendering.md)
 now provide typed bindings, non-overlapping layout validation, freshness status,
-and PNG/PBM simulator output. The desktop editor and service are still pending.
+and PNG/PBM simulator output. The [desktop editor](../design/desktop-editor.md) uses this renderer through the Rust service.
 
 See [requirements.md](requirements.md) for product scope and hardware uncertainty,
 and [delivery-plan.md](delivery-plan.md) for the agreed implementation sequence.
@@ -30,7 +28,7 @@ flowchart LR
 
 Run one independent Rust service per Pi on 64-bit Raspberry Pi OS Lite. It
 starts at boot and serves the UI on the LAN without an application login.
-The browser executes the frontend; the Pi does not need a Node.js server or
+The browser executes the frontend. The Pi does not need a Node.js server or
 browser engine.
 
 The host owns shared services. Plugins request networking, scheduling, storage,
@@ -38,12 +36,12 @@ and rendering through its API rather than bundling independent clients. The
 plugin API must not expose arbitrary Rust dependency types across the boundary.
 
 Only the host's display subsystem accesses SPI/GPIO. Connector plugins express
-update needs; the host selects a supported refresh operation.
+update needs. The host selects a supported refresh operation.
 
 ## Plugin execution and installation
 
 Distribute compiled WebAssembly packages. Validate the Wasm and compile it to
-native code for execution; do not use an interpreter backend. The user has
+native code for execution. Do not use an interpreter backend. The user has
 accepted this direction subject to measurements on the Zero 2 W.
 
 Wasmtime is the first runtime candidate to evaluate, not a final dependency.
@@ -68,7 +66,7 @@ the e-paper during restart. Update activation and recovery need an owner outside
 the process/binary being replaced so a failed launch can restore the previous
 working version. Preserve the workspace, connection secrets, custom designs,
 cached datasets and provider-rate metadata across updates and migrations.
-The browser reports progress/reconnects; healthy startup or successful rollback
+The browser reports progress/reconnects. Healthy startup or successful rollback
 restores normal content consistently with the saved display/quiet-hours state.
 This update-maintenance state is separate from a connector's data-fetch state or
 an ordinary queued display refresh. See the
@@ -130,19 +128,19 @@ Icons, repeating lists, charts, and distributable templates still need specifica
 
 Highlight invalid placements while dragging. On an invalid drop, restore the
 last valid position without moving neighbours. Resizing reflows content using
-explicit font sizes and configurable wrapping/truncation; it does not scale the
+explicit font sizes and configurable wrapping/truncation. It does not scale the
 entire component proportionally.
 
 Validate geometry in native display pixels, independently of browser zoom.
 For each proposed rectangle, check positive dimensions, component minimum size,
 panel bounds, and intersection with the other component rectangles. Touching
-edges are allowed; a positive-area intersection is a collision. Repeat layout
+edges are allowed. A positive-area intersection is a collision. Repeat layout
 validation on the server when saving so UI feedback and persisted state obey
 the same rules.
 
 The shared host renderer produces component pixels for the preview and physical
 display. Browser selection and drag handles are editing overlays. The preview
-must account for the selected panel's pixel format; it is not a photograph or
+must account for the selected panel's pixel format. It is not a photograph or
 physical readback of the panel.
 
 The UI must distinguish:
@@ -160,7 +158,7 @@ failure. Precise recovery behaviour belongs in the display-driver contract.
 ## Update ownership
 
 Data fetching, component rendering, and physical refresh have separate schedules.
-Transport should target 30–60-second visible updates when supported; other
+Transport should target 30–60-second visible updates when supported. Other
 connectors can fetch much less frequently.
 
 Manual "Fetch now" and "Refresh display now" actions enter their respective
@@ -177,7 +175,7 @@ policy. Moving or removing a component also invalidates its former rectangle.
 Non-overlap simplifies composition, but driver alignment and partial-refresh
 baseline requirements still apply.
 
-Serialize physical updates. Multiple pending changes can be combined; the UI
+Serialize physical updates. Multiple pending changes can be combined. The UI
 must not report a desired frame as displayed before the operation completes.
 Specify sleep/resume handling, minimum refresh intervals, maintenance thresholds,
 and interrupted-update recovery for each validated panel profile.

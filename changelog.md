@@ -2,6 +2,35 @@
 
 ## Unreleased
 
+## 1.1.0 — documentation rewrite and printable frame
+
+### Public documentation and product reviews
+
+Rewrote the operator, design and planning guides in plain technical English.
+The README introduces the display, links to the documentation and shows the release and main CI badges.
+The service examples, embedded recovery help and its screenshot use a generic Pi account and installation path.
+
+Two independent Chromium reviews cover desktop and phone layouts, keyboard and touch input, error handling and assistive-technology semantics.
+The [UI report](docs/planning/ui-review-2026-12-01.md) records the findings and acceptance checks.
+The [architecture report](docs/planning/architecture-review-2026-12-01.md) includes local reproductions for mixed-zone all-day events and relative module paths.
+
+All 350 local documentation references resolved. Desktop validation passed 238 Rust tests, 16 Python tests, 62 Chromium tests and the three Google callback checks. The reviews used local fixtures. Hardware and live Google accounts were outside their scope.
+
+### Printable landscape e-paper frame
+
+Added a parametric OpenSCAD bezel, electronics case and removable cover for the
+7.5-inch Waveshare panel. The perimeter seat and outer screw rim capture the
+glass with a rear gap. Independent Pi Zero and Driver HAT islands, an adjustable
+flex passage and two edge-open access notches support measured hardware layouts.
+Added an exploded hardware preview and a measurement and printing guide.
+
+OpenSCAD 2021.01 rendered the seated and exploded assemblies and exported all
+three default parts. Each STL had one connected closed mesh with consistently
+oriented edges and its base at Z = 0. Alternate flex sides, board rotation and
+both board-post options rendered. An aperture crossing the edge seat triggered
+the intended assertion. Printing, glass clearance and fit against physical
+boards, cables and connectors remain unverified.
+
 ## 1.0.0 — first stable release
 
 The first stable host includes a managed ARM64 bootstrap, signed baseline plugin packages and installed plugin registrations. Existing Pis can update through the stable channel. First-party code, SDK, examples and docs use PolyForm Noncommercial 1.0.0 with Odd Orbit Software attribution. The plugin ABI remains `paperphase_v0`.

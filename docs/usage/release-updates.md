@@ -104,6 +104,7 @@ paths and serve arguments. Do not copy publisher private keys to an image.
 1. Create private `bootstrap/` and `managed/` directories under the installation root.
 2. Place the application at `bin/paperphase` and the supervisor at `bootstrap/paperphase-update-agent`. Keep the existing `live/` data.
 3. Check each Wasm path in the bindings file. Relative paths start at the directory containing the file.
+   Absolute module paths also work. See the [earlier path-resolution review](../planning/architecture-review-2026-12-01.md).
 4. Run the command from the source checkout. Replace the example paths with your installation paths.
 
 ```sh

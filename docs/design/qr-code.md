@@ -1,11 +1,8 @@
 # QR code plugin
 
-The independently versioned `qr.code` WebAssembly connector generates a QR
-symbol from private connection settings. The host gives it a settings-only run
-configuration with no permitted HTTP origin. Settings changes invalidate the
-previous matrix and schedule generation using the existing connector worker.
-Preview and display use the cached result. No scan or rendering step contacts
-the address encoded in the symbol.
+The `qr.code` Wasm connector builds a QR symbol from private connection settings. It has its own release version.
+The host grants no HTTP access. A settings change invalidates the cached matrix and schedules the connector worker.
+Preview and display use the resulting matrix. Rendering the symbol makes no request to the encoded address.
 
 The guest formats the selected payload, escapes Wi-Fi fields and encodes it
 with Project Nayuki’s QR encoder at medium or greater error correction. For

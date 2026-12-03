@@ -12,9 +12,9 @@
 - `bindings.example.json`: module registrations for these plugins.
 
 Plugins compile to portable Wasm and use host settings, dataset publication,
-polling, caching, and rendering. Definitions/templates currently live in
-`examples/simulator/connectors.json`; package installation and the stable plugin
-contract are not finalised. See [setup](../docs/usage/weather-and-rss.md) and
+polling, caching, and rendering. The built-in definitions and templates live in `examples/simulator/connectors.json`.
+Owners can [install and remove signed plugins](../docs/usage/release-updates.md#install-or-uninstall-a-plugin).
+The public plugin contract remains experimental. See [setup](../docs/usage/weather-and-rss.md) and
 [design](../docs/design/weather-and-rss.md).
 
 Weather's bundled Meteocons artwork, licence, provenance and generated PNG

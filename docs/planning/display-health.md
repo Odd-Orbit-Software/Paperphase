@@ -1,13 +1,12 @@
 # Component update preferences and automatic screen cleanup
 
-The owner approved committing partial integration, then making component choices
-and global screen-health enforcement work together. Example timing such as
-15 minutes is not a prescribed requirement. Baseline partial integration is
-published as `17798c1`; foundation version remains 0.1.0.
+Commit `17798c1` introduced partial refresh integration in foundation version `0.1.0`.
+The next step links each component’s refresh preference with the limits for the whole display.
+The owner gave 15 minutes as an example. The example does not set a required interval.
 
 Expose each component's existing Automatic / Partial when possible / Full screen
 preference without an Advanced disclosure. Preferences apply to actual changed
-pixels in that component; an unchanged full-preferring component must not force
+pixels in that component. An unchanged full-preferring component must not force
 full refresh merely because it lies inside a union bounding rectangle.
 
 The physical profile owns unbypassable cleanup limits. Retain the tested maximum
@@ -20,8 +19,8 @@ and regular full refresh. Do not relax the qualified cadence in this change.
 
 Make count/time cleanup independent of content changes: a static screen still
 gets a full refresh when due. Count and age reset only after acknowledged full
-completion. An owner-requested long update interval cannot hold overdue cleanup;
-hardware spacing, retry and quiet hours remain enforced. Quiet hours defer cleanup
+completion. An owner-requested long update interval cannot hold overdue cleanup.
+Hardware spacing, retry and quiet hours remain enforced. Quiet hours defer cleanup
 until updates resume. Restart still requires a full recovery.
 
 Verify static content, count/time limits, mixed component preferences, pending
@@ -40,5 +39,5 @@ failed cleanup recovery and quiet-hours defer/resume. The UX reviewer returned
 The deployed Pi reports scheduled cleanup enabled, three-partial and 30-minute
 limits, and completed full startup recovery with no error while preserving
 revision 5. Both service units remain enabled and active. The 30-minute static
-wall-clock interval was tested through accelerated desktop state/time control;
-that evidence is distinct from Pi startup and the earlier 12-minute mixed cycle.
+wall-clock interval was tested through accelerated desktop state/time control.
+That evidence is distinct from Pi startup and the earlier 12-minute mixed cycle.

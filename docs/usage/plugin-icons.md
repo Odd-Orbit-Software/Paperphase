@@ -6,23 +6,24 @@ registration file, like its Wasm path. Keep the plugin asset directory with the
 module when moving an installation. Restart after changing registration/assets.
 The host binary contains no Meteocons artwork.
 
-Add a new Weather now, Hourly forecast or Daily forecast template to use icons.
-Existing saved components retain their layout and font symbols. To change one,
-select it, choose **Position → Position elements freely** (or **Edit individual elements** for an existing positioned component), select/add an element, then choose **Icon**
-under **Content → Change content type**. Choose the pack, size and either a fixed icon or a dataset
-field. For weather, bind `icon-key` from the desired current/hourly/daily row.
-Move or resize its element box as usual, then **Save to display**.
+New **Weather now**, **Hourly forecast** and **Daily forecast** components include icons. Existing components keep their layout and font symbols.
+
+1. Select the component. Open **Position → Position elements freely**. For an existing positioned component, choose **Edit individual elements**.
+2. Select or add an element. Choose **Content → Change content type → Icon**.
+3. Choose a pack and size. Select a fixed icon or a dataset field.
+4. For a changing weather icon, bind `icon-key` from the current, hourly or daily row.
+5. Move or resize the element. Choose **Save to display**.
 
 After updating an existing installation, older cached weather datasets will not
 have `icon-key` until their next permitted successful fetch. Fetch status still
 controls when a request is allowed. A missing pack produces a visible warning in
-the inspector and a `?` in the preview; load its manifest and restart.
+the inspector and a `?` in the preview. Load its manifest and restart.
 
 ## Substitute a sprite sheet
 
 Replace the PNGs and update the manifest's variants and cell coordinates. Keep
 pack ID `weather.open-meteo` and the documented semantic keys to reuse existing
-bindings. One variant is sufficient; multiple sizes improve readability. Each
+bindings. One variant is sufficient. Multiple sizes improve readability. Each
 variant uses a uniform square grid, with zero-based rows/columns. Use black ink
 on white or transparent backgrounds. Transparent/light pixels do not draw ink.
 Icon and element sizes remain explicit, so give the element enough room.
@@ -43,5 +44,5 @@ node plugins/weather/tools/build-icons.mjs
 
 The helper works offline and overwrites only the five PNG atlases and manifest.
 `PLAYWRIGHT_BROWSERS_PATH` may point to an existing Chromium cache. Browser
-rasterisation is a development step; Rust reads the generated PNGs at runtime.
+rasterisation is a development step. Rust reads the generated PNGs at runtime.
 Review regenerated artwork because browser rasterisation can vary by version.

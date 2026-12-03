@@ -1,7 +1,7 @@
 # Compiled plugin foundation
 
-Status: implemented validation harness. This is the first part of foundation
-validation, not a completed plugin platform or a final SDK contract.
+The command-line harness tests compiled plugins and the host boundary.
+It records the first foundation checks. The SDK contract remains experimental.
 
 ## Implemented pieces
 
@@ -13,8 +13,8 @@ validation, not a completed plugin platform or a final SDK contract.
 | `paperphase-plugin-sdk` | Rust guest wrappers for the experimental host imports |
 | `paperphase-temperature-example` | Fetch an observation and publish a typed temperature dataset |
 
-Wasmtime 48.0.8 is the runtime under evaluation. Cranelift is selected explicitly;
-there is no interpreter fallback. Disable Wasmtime's default feature set and
+Wasmtime 48.0.8 is the runtime under evaluation. Cranelift is selected explicitly.
+There is no interpreter fallback. Disable Wasmtime's default feature set and
 enable its standard library, runtime, and native compiler features. The presence
 of internal Pulley support crates in the dependency tree does not select the
 Pulley execution backend.
@@ -53,7 +53,7 @@ sequenceDiagram
 
 `prepare` accepts binary Wasm only, with a module-size check before compilation.
 It returns a `PreparedPlugin` containing compiled machine code. Repeated runs
-reuse it; they do not recompile the module. Native caches supplied by publishers
+reuse it. They do not recompile the module. Native caches supplied by publishers
 are never deserialised. Persistent compilation caches are not implemented yet.
 
 Each run gets a fresh `Store`, guest state, memory/table limits, and request
@@ -64,7 +64,7 @@ requiring WASI or other undeclared imports fails instantiation.
 ## Experimental `paperphase_v0` ABI
 
 The guest exports `memory` and `run() -> i32`. Zero means success. All pointers
-and lengths refer to its 32-bit linear memory; no Rust object crosses the ABI.
+and lengths refer to its 32-bit linear memory. No Rust object crosses the ABI.
 
 | Import | Arguments | Result |
 | --- | --- | --- |
@@ -74,11 +74,10 @@ and lengths refer to its 32-bit linear memory; no Rust object crosses the ABI.
 | `publish` | JSON pointer/length | Zero after validating and staging a dataset |
 
 Host failures trap the invocation. The final API will need structured connector
-errors; this harness deliberately does not define their stable representation.
+errors. This harness deliberately does not define their stable representation.
 
-For every buffer, convert signed arguments to non-negative offsets, check the
-host byte limit, use checked addition, and verify the entire range against the
-current guest memory. Validate an HTTP output buffer before starting a request.
+For each buffer, convert signed arguments to non-negative offsets. Check the host byte limit.
+Use checked addition. Verify the entire range against current guest memory. Validate an HTTP output buffer before starting a request.
 
 The configured source grants its exact origin: scheme, hostname, and effective
 port. Reject other origins and URLs containing credentials or fragments. This
@@ -106,7 +105,7 @@ invocation therefore cannot return a partially successful update.
 | `RunMetrics` | Elapsed milliseconds, consumed fuel, request count, guest memory bytes |
 
 Dataset schema version 1 is provisional. Each row must contain exactly the
-declared fields. Values must match their types; explicit nulls represent missing
+declared fields. Values must match their types. Explicit nulls represent missing
 values. Empty row lists are successful empty results. Reject duplicate fields,
 unknown properties, invalid IDs, nested values, and oversized data.
 
@@ -152,16 +151,14 @@ runs, rather than retaining every payload.
 The [service connection layer](compiled-connectors.md) reuses this runtime with
 one HTTP attempt per invocation and a shared polling/backoff gate. The example
 also reads location/units settings and accepts null temperature as an empty
-result. Older guests using only the original imports remain compatible; the
+result. Older guests using only the original imports remain compatible. The
 updated example requires `settings_json`.
 
 ## Validation
 
-The 18 boundary tests cover actual compiled guest fetching/transformation,
-typed/empty results, request reset, denied origins, redirects, request quotas,
-streamed body limits, stalled headers/bodies, fuel exhaustion, start-function
-limits, memory/table growth, invalid buffers, publication limits, unavailable
-WASI imports, malformed modules, and cross-runtime misuse. Healthy invocations
+The 18 boundary tests cover compiled guest fetching and transformation, typed and empty results, request resets, origin restrictions and redirects.
+They check request quotas, streamed body limits, stalled headers and bodies, fuel exhaustion, start-function limits and memory or table growth.
+Other cases cover invalid buffers, publication limits, unavailable WASI imports, malformed modules and cross-runtime misuse. Healthy invocations
 are checked after guest and upstream failures.
 
 Compiled-guest tests are explicitly ignored in ordinary `cargo test` until a

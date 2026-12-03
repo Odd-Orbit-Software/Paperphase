@@ -1,10 +1,8 @@
 # Connector settings and connection records
 
-Paperphase now generates connection forms from typed connector definitions.
-Definitions and saved connection records are independent of component layout.
-This is an experimental settings contract, not an executable plugin package or
-a stable guest ABI. The bundled demo configures records only: it does not fetch
-weather, create datasets, or change the sample display.
+Typed connector definitions specify the fields in each connection form. Paperphase stores connection settings separately from the display layout.
+The demo lets an owner save records. It makes no weather requests and leaves the sample display unchanged.
+This experimental settings contract describes form data. The [plugin foundation](plugin-foundation.md) describes executable modules.
 
 ![Generated connection settings in the running desktop editor](images/connection-settings.png)
 
@@ -32,8 +30,8 @@ Each setting has an ID, label, optional help, required flag, and a tagged `input
 
 IDs use the existing bounded ASCII identifier rules. Catalog validation checks
 duplicates, label/help lengths, defaults, choices, and ordered polling bounds.
-Integer bounds must fit JavaScript's exact integer range. Text/secret fields are
-limited to 4,096 bytes; choices to 128 entries; the encoded catalog to 256 KiB.
+Integer bounds must fit JavaScript's exact integer range. Each text or secret field accepts up to 4,096 bytes. A choice field accepts up to 128 entries.
+The encoded catalog must fit in 256 KiB.
 No publisher-provided HTML or script is evaluated. Labels/help are rendered as
 text. Unknown fields and unsupported schema versions are rejected.
 
@@ -41,7 +39,7 @@ text. Unknown fields and unsupported schema versions are rejected.
 polling interval, and a map of typed JSON settings. A separate `ConnectionStore`
 contains schema version 1, its own revision, and up to 32 connection records.
 Layout revisions are unaffected by connection changes. Polling configuration is
-validated against the definition's minimum and a one-day maximum; execution and
+validated against the definition's minimum and a one-day maximum. Execution and
 rate-limit scheduling are not implemented by this slice.
 
 ## Validation and secret handling
@@ -50,9 +48,9 @@ The host resolves every save against the selected definition:
 
 1. Reject unknown setting IDs. Apply declared defaults to omitted ordinary
    settings. For an existing connection, omitted secrets retain their previous
-   value; a connector type change is rejected to prevent cross-connector reuse.
-2. Treat explicit null as clearing an optional value. Secret values are removed;
-   ordinary nulls remain explicit so they do not silently regain a default.
+   value. A connector type change is rejected to prevent cross-connector reuse.
+2. Treat explicit null as clearing an optional value. Secret values are removed.
+   Ordinary nulls remain explicit so they do not silently regain a default.
    Required null/missing values and empty required text are rejected. Boolean
    `false` is a valid value even for a required boolean field.
 3. Validate exact value types, UTF-8 byte lengths, integer/choice ranges, and the
@@ -64,7 +62,7 @@ The host resolves every save against the selected definition:
 The public connection response is built explicitly. It includes ordinary
 settings and `secret_present` IDs, never secret values or mask strings. Saving an
 unchanged blank password input omits it, preserving the server's value. Typing
-replaces it; Clear sends null. Secret defaults cannot be declared in a public
+replaces it. Clear sends null. Secret defaults cannot be declared in a public
 catalog. The browser removes its password inputs after successful save, discard,
 or close, including before a follow-up list request can fail.
 
@@ -87,7 +85,7 @@ The service derives a sibling file from `--state-file`: the default
 The file is created on the first connection save. It uses the same atomic
 temporary-file, sync, rename, and directory-sync procedure as the workspace.
 Temporary files have owner-only permissions on Unix. Secrets are plaintext in
-this private file; encryption/key management is not implemented. Backups must
+this private file. Encryption/key management is not implemented. Backups must
 preserve its privacy. This remains a login-free LAN service.
 
 A connection mutex serialises saves/deletes independently of layout operations.
@@ -108,8 +106,8 @@ Connections opens a modal over the canvas, preserving any unsaved layout draft.
 Users create/select a connection, edit generated fields, and Save, Discard, or
 Delete it. Changing the connector for a new record resets that new form's values.
 An existing record's connector identity is fixed. Closing a dirty form asks for
-Save or Discard inside the dialog. Native field validation helps immediately;
-the server remains authoritative. Ctrl/Cmd+S submits a connection form while the
+Save or Discard inside the dialog. Native field validation helps immediately.
+The server remains authoritative. Ctrl/Cmd+S submits a connection form while the
 dialog is open, and canvas keyboard shortcuts are suspended.
 
 | Endpoint | Behaviour |
@@ -121,9 +119,9 @@ dialog is open, and canvas keyboard shortcuts are suspended.
 
 Existing host/origin checks, JSON limits, cache prevention, and content security
 policy apply to these routes too. The [compiled connection layer](compiled-connectors.md)
-now adds a separate Fetch now route; settings saves themselves do not run a guest.
+now adds a separate Fetch now route. Settings saves themselves do not run a guest.
 No endpoint installs packages. A custom catalog can be supplied with `--connector-definitions` at
-startup; it replaces the bundled catalog and must still describe saved records.
+startup. It replaces the bundled catalog and must still describe saved records.
 
 ## Validation and remaining work
 
@@ -145,12 +143,12 @@ See [connection operations](../usage/connections.md).
 The [weather/RSS layer](weather-and-rss.md) adds decimal/URL settings and
 validated component templates exposed from configured connections in the editor.
 
-Text settings can opt into a multiline editor using `multiline: true`; the value
+Text settings can opt into a multiline editor using `multiline: true`. The value
 remains one bounded UTF-8 string under the same server validation. Dublin Bus
 uses this for comma/newline stop lists. Authentication headers are granted by
 trusted registration to secret setting IDs, not editable arbitrary
 header names. See [Dublin Bus](dublin-bus.md).
 
 The [air/quote/JSON stretch](air-quotes-json.md) adds generic bounded table
-settings. Columns describe text, multiline text or choices; the editor provides
+settings. Columns describe text, multiline text or choices. The editor provides
 add/remove actions for personal quotes and field mappings without JSON editing.

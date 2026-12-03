@@ -1,9 +1,9 @@
 # Compiled connections and polling
 
-Saved connections can now execute registered portable Wasm modules through the
-shared Rust host. Polling, Fetch now, cached datasets, and display refresh are
-separate operations. The display remains simulated. Registration uses a local
-file; package installation and the final public plugin contract remain pending.
+The Rust host executes a registered Wasm module with the settings from its saved connection.
+Automatic polling and **Fetch now** update cached datasets. Display refresh reads that cache.
+This design describes local registration and the simulator. The [plugin manager](plugin-management.md) also supports signed packages.
+The public plugin contract remains experimental.
 
 ![Compiled temperature connector after fetching through the running editor](images/compiled-connector.png)
 
@@ -26,7 +26,7 @@ the same renderer as the rest of the layout.
 | `wasm` | Portable binary module, relative to the registration file or absolute |
 | `source_url` | Explicit HTTP(S) source and exact scheme/host/effective-port grant |
 | `source_setting` | Alternative to a fixed URL: name of a required URL setting |
-| `origin_interval_secs` | Optional origin spacing, 1–86400 seconds; defaults to the definition's minimum polling interval |
+| `origin_interval_secs` | Optional origin spacing, 1–86400 seconds. Defaults to the definition's minimum polling interval |
 | `stale_after_secs` | Fetch-age threshold, 1–604,800 seconds |
 
 Exactly one fixed URL or URL setting is required. The
@@ -36,26 +36,24 @@ publication polling hints, and connection templates. These extend the
 experimental ABI while retaining the legacy single-dataset call.
 
 The host creates one `PluginRuntime` before entering Tokio, then validates and
-compiles each module once. All connections share its HTTP client and compiler;
-each invocation receives a fresh Wasmtime store and quotas. No publisher-supplied
+compiles each module once. All connections share its HTTP client and compiler.
+Each invocation receives a fresh Wasmtime store and quotas. No publisher-supplied
 native cache is deserialised. A single execution semaphore limits active guests
 to one. Blocking workers perform guest/HTTP work without blocking async workers.
 
 Service executions allow one HTTP attempt per invocation, preserving the
 shared-origin polling floor even if a guest tries a second request. The standalone
-foundation harness retains its four-request test limit. Other existing budgets
-remain: 2 MiB module, 32 MiB guest memory, 512 KiB guest stack, ten million fuel,
-three-second request deadline, and 64 KiB response/publication limits. These are
+foundation harness retains its four-request test limit. The module limit is 2 MiB. Guest memory is limited to 32 MiB and the guest stack to 512 KiB.
+Each invocation has ten million fuel units. Requests have a three-second deadline. Responses and publications each have a 64 KiB limit. These are
 experimental limits, not Pi measurements.
 
 The `paperphase_v0` ABI adds `settings_json(pointer, capacity)`. It copies at most
 16 KiB of the connection's normalised JSON settings, including that connection's
 secrets. The SDK exposes `settings()`. Existing guests using the original imports
-remain supported; the updated temperature example needs the new host call.
+remain supported. The updated temperature example needs the new host call.
 
-An origin grant is not a URL-path or resolved-IP restriction. Registered code is
-trusted with its own configured credentials and permitted origin: a sandbox does
-not prevent a malicious connector from publishing those values as data. Other
+An origin grant is not a URL-path or resolved-IP restriction. A registered connector can read its own credentials and use its permitted origin.
+The sandbox cannot stop a connector from publishing those credentials in its output. Other
 connections' settings, files, arbitrary sockets, and hardware are not exposed by
 the guest API. The host returns only generic fetch errors, not guest/provider
 payloads, and `RunConfig` debug output omits settings and the full source URL.
@@ -88,8 +86,8 @@ provider's allowances before configuring its definition.
 On failure, retry delay starts at the configured polling interval and doubles,
 capped at the larger of one hour or the configured interval. HTTP 429/503 trigger
 shared-origin backoff. Retry-After accepts delay-seconds or an HTTP date, following
-[HTTP semantics](https://www.rfc-editor.org/rfc/rfc9110.html#name-retry-after);
-longer provider delays are preserved beyond the normal backoff cap. The runtime's
+[HTTP semantics](https://www.rfc-editor.org/rfc/rfc9110.html#name-retry-after).
+Longer provider delays are preserved beyond the normal backoff cap. The runtime's
 `run_observed` returns these hints even when the invocation traps. Hints are
 isolated per invocation. Editing settings does not clear a cooldown.
 
@@ -137,7 +135,7 @@ epoch therefore have different purposes. The browser refreshes its dataset catal
 when data changes, including while the display is paused, and preserves form and
 layout drafts during those updates.
 
-Caches are limited to 512 KiB in aggregate; the entire pretty-printed connection
+Caches are limited to 512 KiB in aggregate. The entire pretty-printed connection
 file must remain below 1 MiB. Results that do not fit retain previous cached data
 and report a budget error. There is one latest dataset per connection, not history
 or multiple publication channels.
@@ -146,16 +144,15 @@ The shared atomic writer checks its final encoded size against the reload limit
 before touching the destination. This also protects layouts whose normalised
 representation is larger than their incoming request.
 
-If an attempt cannot be persisted, no HTTP request starts. If completion cannot
-be persisted, the old dataset remains, current retry metadata is held in memory,
-and further fetching waits until that metadata can be written. Background retries
+If an attempt cannot be persisted, no HTTP request starts. If the host cannot save completion, it keeps the old dataset and holds the retry metadata in memory.
+Fetching resumes after the host writes that metadata. Background retries
 recover writable storage. A power loss before writing a newly observed hint can
-lose that hint; the earlier persisted attempt deadline remains. Provider-specific
+lose that hint. The earlier persisted attempt deadline remains. Provider-specific
 interrupted-request recovery is still integration work.
 
 The connection file remains owner-only plaintext, now including cached data and
 rate state. Back up the whole file. Restart reuses its successful data and durable
-deadlines. The simulator renders this cache at startup; it does not restore a
+deadlines. The simulator renders this cache at startup. It does not restore a
 physical panel's retained framebuffer.
 
 ## UI and validation
@@ -168,7 +165,7 @@ renders saved content without fetching and still honours quiet hours.
 
 The temperature example reads location/units settings and publishes raw Celsius
 `temperature`, formatted `display-temperature`, and `location`. A null source
-temperature produces empty rows; malformed/missing values fail. The Rust
+temperature produces empty rows. Malformed/missing values fail. The Rust
 `demo-source` command serves deterministic input for local review.
 
 Tests cover settings buffers, per-invocation retry hints, success/failure/empty
@@ -184,6 +181,6 @@ See [running a compiled connector](../usage/compiled-connectors.md).
 Additional datasets can now declare their own observation times through
 `Publication.additional_observed_at`. The optional map is bounded to declared
 additional IDs and is persisted on those snapshots. Luas uses the same observation
-for its board and arrivals; weather's future forecast datasets retain fetch-time
+for its board and arrivals. Weather's future forecast datasets retain fetch-time
 freshness. Eligible automatic requests are ranked by their own polling deadline
 so shared-origin spacing does not starve later connection IDs. See [Luas](luas.md).

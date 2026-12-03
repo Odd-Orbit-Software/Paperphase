@@ -1,6 +1,6 @@
 # Set up weather and headlines
 
-Build the two portable plugins and the host from the repository root:
+Run these commands from the repository root to build the host and the weather and RSS plugins.
 
 ```sh
 rustup target add wasm32-unknown-unknown
@@ -13,7 +13,7 @@ cargo run --locked -p paperphase -- serve \
 
 Open <http://127.0.0.1:8080>. Use `--listen 0.0.0.0:8080` for LAN access. Node is
 only a frontend development/test dependency. Registration paths are relative to
-the registration file; adjust them for a custom Cargo target directory. Initial
+the registration file. Adjust them for a custom Cargo target directory. Initial
 startup compiles the modules before announcing the service URL. The runtime is
 still experimental and needs separate Pi resource measurements.
 
@@ -21,10 +21,10 @@ still experimental and needs separate Pi resource measurements.
 
 1. Open **Data sources → Add data source**, then choose **Open-Meteo weather**.
 2. Give the connection a useful name. Set the location label and latitude/
-   longitude; the label does not perform a location search. Dublin coordinates
+   longitude. The label does not set the coordinates. Dublin coordinates
    are provided as defaults. Set Celsius/Fahrenheit, hourly/daily lengths, and
    the probability threshold for the rain summary.
-3. Save. An enabled connection fetches automatically; Fetch now uses the same
+3. Save. An enabled connection fetches automatically. Fetch now uses the same
    cooldown rules. It defaults to every 15 minutes, with a 10-minute minimum.
 4. Return from Data sources, choose **Edit layout**, and select **Weather now**,
    **Hourly forecast**, or **Daily forecast** under **From your connections**.
@@ -38,10 +38,10 @@ use. Keep the template's Open-Meteo credit, CC BY 4.0 licence link, and notice o
 rounding/conversion when customising or sharing a layout. Review the provider's
 terms for your intended use and other applications sharing your network.
 
-The rain summary describes an hourly forecast window; it is not an exact start
+The rain summary describes an hourly forecast window. It is not an exact start
 time. Hourly precipitation values apply to the hour ending at their `time`
 timestamp. Templates show local times for the forecast location. Numeric
-temperatures remain Celsius; `display-temperature` and other `display-*` fields
+temperatures remain Celsius. The `display-temperature` and other `display-*` fields
 follow the selected units. The current observation can become stale before its
 fetch age if the provider's observation is already old.
 
@@ -50,13 +50,13 @@ Use a separate connection for each location. Add your own components using
 `daily` dataset and the desired field/row. Row zero is the first upcoming hourly
 endpoint or first forecast day. Forecast history is not retained across fetches.
 
-Air quality will be a separate follow-up plugin; it is not fetched by this one.
+Use the [air quality plugin](air-quotes-json.md) for air quality data.
 
 ## RSS and Atom
 
 1. Create a connection using **RSS and Atom headlines**.
 2. Enter the canonical public feed URL and label. UTF-8 RSS 2.0 and Atom are
-   supported. Use the feed URL itself; the plugin does not discover feeds from
+   supported. Use the feed URL itself. The plugin does not discover feeds from
    website pages or follow redirects. URL credentials and fragments are rejected.
 3. Select one to five headlines and an interval permitted by the publisher.
    The default is 30 minutes and the minimum is 15 minutes. RSS TTL may extend
@@ -69,8 +69,7 @@ feeds: URLs appear in the login-free LAN settings UI, so do not use tokenised or
 private feed URLs. No article pages, enclosures, or images are fetched.
 
 The default card uses the aggregate headline field. Individual titles, links,
-publication strings and source names remain available as dataset fields. Item
-order follows the feed; automatic rotation is not implemented. Successful empty
+publication strings and source names remain available as dataset fields. Headlines keep their feed order within the card. Use [Show in turns](component-rotation.md) to rotate the whole card. Successful empty
 feeds show the normal empty state. Errors retain old headlines with a stale-data
 indicator. Feeds over 64 KiB, RSS 1.0/RDF, non-UTF-8 encodings, DTDs, and feeds
 requiring authentication/redirects are unsupported in this version.
@@ -98,10 +97,10 @@ Check the connection's fetch status before changing component bindings:
   `--connector-bindings plugins/bindings.example.json` after building the guests.
   The Data sources page also shows **Advanced: enable fetching** with the launch command.
 - A fixed-clock warning means the service was started with `--now`. Remove that
-  option for real API use; otherwise future polling deadlines never arrive and
+  option for real API use. Otherwise future polling deadlines never arrive and
   live observations can appear stale against the old clock.
 - **Disabled**, a fetch error, or a cooldown is a separate state. Enable the
-  connection or inspect its error/next eligible time; Refresh display does not
+  connection or inspect its error/next eligible time. Refresh display does not
   fetch data or bypass provider limits.
 
 The demo weather settings descriptor is a form example and does not fetch
@@ -115,13 +114,13 @@ assets.
 Fetch now retrieves data. Refresh display reevaluates saved content and remains
 subject to display policy and quiet hours. A fetched update does not change the
 layout revision or apply an unsaved draft. Templates need enough unoccupied
-space; make room if adding one reports that it cannot fit. Component names can
+space. Make room if adding one reports that it cannot fit. Component names can
 be edited independently of their data and displayed content.
 
 Back up the entire private `workspace.connections.json` alongside the layout,
 preserving cached datasets and polling deadlines. Do not remove rate metadata
 to force a request. Restart after changing the registration file. Changing a
-feed URL/settings can retain an existing connection cooldown; separate
+feed URL/settings can retain an existing connection cooldown. Separate
 connections have separate feed TTLs and share origin-level cooldowns.
 
 For complete development verification:
@@ -136,10 +135,10 @@ pnpm --dir web test
 The check script builds all three guests. For custom artifact directories the
 browser tests accept `PAPERPHASE_TEST_BINARY`, `PAPERPHASE_TEST_PLUGIN`,
 `PAPERPHASE_TEST_WEATHER_PLUGIN`, and `PAPERPHASE_TEST_RSS_PLUGIN`. The browser
-harness uses local sources and fictional headlines; it makes no provider API
+harness uses local sources and fictional headlines. It makes no provider API
 requests. See [the design](../design/weather-and-rss.md) for budgets and data
 contracts, and [the changelog](../../changelog.md) for validation evidence.
 
 Weather templates now use [plugin-owned icons](plugin-icons.md). Keep the weather
-asset directory with the module; the example registration loads its manifest.
+asset directory with the module. The example registration loads its manifest.
 Existing layouts remain unchanged until edited or replaced with a new template.

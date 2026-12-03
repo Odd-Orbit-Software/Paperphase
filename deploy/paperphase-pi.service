@@ -7,9 +7,9 @@ StartLimitBurst=3
 
 [Service]
 Type=simple
-User=pmck
-WorkingDirectory=/home/pmck/paperphase-test
-ExecStart=/home/pmck/paperphase-test/bin/paperphase serve --listen 0.0.0.0:8080 --state-file live/workspace.json --connector-bindings live/bindings.json --display waveshare-v2-partial --waveshare-vendor-dir /home/pmck/paperphase-test/panel
+User=paperphase
+WorkingDirectory=/opt/paperphase
+ExecStart=/opt/paperphase/bin/paperphase serve --listen 0.0.0.0:8080 --state-file live/workspace.json --connector-bindings live/bindings.json --display waveshare-v2-partial --waveshare-vendor-dir /opt/paperphase/panel
 Restart=on-failure
 RestartSec=10
 KillSignal=SIGTERM
@@ -19,7 +19,7 @@ UMask=0077
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=read-only
-ReadWritePaths=/home/pmck/paperphase-test/live /tmp
+ReadWritePaths=/opt/paperphase/live /tmp
 
 [Install]
 WantedBy=multi-user.target

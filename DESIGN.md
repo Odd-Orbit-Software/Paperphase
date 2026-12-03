@@ -318,7 +318,7 @@ Use fine, visible borders with modest rounding. Frontmatter records observed
 radii for badges, fields, buttons, table rows and panels. Inspector tabs have
 square corners with an active bottom border. Status dots are circular. Canvas
 component/element rectangles keep square corners so selection follows the
-physical display geometry. The frame itself remains white and pixelated.
+physical display geometry. The panel uses monochrome pixels. Browser scaling smooths the preview between native pixel sizes.
 
 The picker and confirmation dialog share panel rounding. The picker is fixed
 above the dock, at most 560px wide and `min(650px, 75vh)` high, with scrolling.
@@ -406,14 +406,9 @@ wording. About uses a larger 64px tile within its supplied dark maker card and
 a portrait with `object-fit: cover`, `object-position: center 25%` and panel
 rounding. The desktop portrait is 300px by 430px. Orbi appears on About only.
 
-Artwork is supplied, approved owner material, not newly generated artwork.
-Source and usage provenance are recorded in
-[web/assets/brand/README.md](web/assets/brand/README.md): `odd-orbit.png` is the
-exact `Odd-Orbit-Brand/avatars/odd-orbit-avatar-128.png` artwork; `orbi.png` comes
-from `Orbi/hd/reference-panels/hero-portrait.png`. Preserve their proportions,
-colors and opaque backgrounds. These assets are embedded and served locally;
-About loads the portrait lazily. Parent-brand dark colors in the artwork and
-maker card are local attribution treatments, not Paperphase theme tokens.
+The owner supplied the [Odd Orbit logo and Orbi portrait](web/assets/brand/README.md).
+Keep their proportions, colors and opaque backgrounds. The executable serves both images locally. About loads the portrait only when needed.
+The dark maker card and artwork use the parent brand colors.
 
 ## Do's and Don'ts
 
@@ -430,7 +425,7 @@ maker card are local attribution treatments, not Paperphase theme tokens.
 - Don't extend Odd Orbit’s dark/violet palette across the Paperphase workspace.
 - Don't put Orbi in the routine editor, Data sources or Device pages.
 - Don't add decorative entrance animation or replace the local font stack with externally loaded fonts.
-- Don't blur or smooth the monochrome display frame; retain its pixelated rendering.
+- Keep the native panel pixels intact. The browser preview can smooth the image when the owner changes its scale.
 - Don't present narrow-screen adaptations as a promise of full phone/tablet editing.
 
 ### Components shown in turns

@@ -1,11 +1,10 @@
 # Plugin installation and removal
 
-The baseline installation file and runtime binding file remain operator-owned.
-The supervisor commits each plugin change in the same `active.json` generation
-as the selected executable slots. A plugin record holds its repository,
-publisher keys, connector identity, installation contract and installed flag.
-On startup the host applies these records to its baseline inventory. A removed
-baseline plugin stays removed across restarts. Its original files stay in place.
+The operator owns the baseline installation and binding files.
+The supervisor saves plugin changes and executable slots in one generation of `active.json`.
+Each plugin record contains its repository, publisher keys, connector ID, installation contract and installed flag.
+At startup the host applies the records to its baseline inventory.
+Uninstalling a baseline plugin keeps its original files. The plugin stays uninstalled after restart.
 
 Discovery lists the official host-supported connectors and matches them with
 public GitHub release assets. The official repository can add new portable
@@ -33,7 +32,7 @@ can still be validated and redacted. The public source picker and fetch
 scheduler use loaded bindings. Uninstall preserves connection IDs, secrets,
 designs and layout bindings. Cached plugin data is excluded from rendering
 until reinstall. The update agent advertises plugin management support to its
-child at launch; the editor links to supervisor upgrade instructions on older
+child at launch. The editor links to supervisor upgrade instructions on older
 installations.
 
 The installed list and catalog use the Device panel's header and content

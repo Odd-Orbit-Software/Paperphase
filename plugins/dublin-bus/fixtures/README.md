@@ -1,12 +1,15 @@
 # Dublin Bus fixtures
 
-Synthetic GTFS-Realtime protobuf snapshots: `trip-updates.pb` has two stops,
-absolute predictions, a skipped call, an unavailable time and a cancelled trip.
-`empty.pb` has a valid full-dataset header with no entities. Both use epoch
-1700000000 and `fixture-v1`. `delay-updates.pb` supplies signed arrival/departure
-delays with an explicit service date and stop sequence. `sparse-updates.pb`,
-`no-data-updates.pb` and `skipped-updates.pb` exercise forward propagation and
-its stop/skip rules. IDs and forecasts are illustrative.
+The fixtures use synthetic identifiers and forecasts.
+
+| Fixture | What it tests |
+| --- | --- |
+| `trip-updates.pb` | Two stops, absolute predictions, a skipped call, an unavailable time and a cancelled trip |
+| `empty.pb` | A valid full-dataset header with no entities |
+| `delay-updates.pb` | Signed arrival and departure delays with an explicit service date and stop sequence |
+| `sparse-updates.pb`, `no-data-updates.pb`, `skipped-updates.pb` | Delay propagation and its stop and skip rules |
+
+The trip and empty fixtures use epoch 1700000000 and `fixture-v1`.
 
 `reference.json` is the matching lookup data used by compiled/native tests.
 `reference.zip` contains synthetic stops/routes/trips/feed-info/stop-times/calendar CSVs and a shapes

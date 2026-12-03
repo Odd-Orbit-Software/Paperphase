@@ -1,7 +1,6 @@
 # Render a simulated display
 
-The simulator renders a saved layout with sample or supplied datasets. It does
-not require a Pi, physical display, API credentials, or browser engine.
+Render a saved layout with the sample datasets or supply your own. The simulator runs on your computer without a browser, credentials or physical display.
 
 From the repository root:
 
@@ -21,10 +20,10 @@ count, render time, and each component's freshness and warnings.
 The example uses fictional/sample data. With the supplied render time, weather
 and headlines are fresh and the Luas estimate is stale. Its `STALE DATA` label
 is deliberate. The calendar text is static sample content, not a connected
-Google Calendar. No live clock component is implemented yet.
+Google Calendar. For a live clock, add a time and date component in the [desktop editor](desktop-editor.md).
 
 Use `--now` for reproducible freshness checks. Omitting it uses the host's current
-Unix time; these fixed sample snapshots will then become stale. Omitting `--data`
+Unix time. These fixed sample snapshots will then become stale. Omitting `--data`
 renders literal text normally and marks unresolved field components `NO DATA`.
 
 ## Edit a layout
@@ -39,10 +38,8 @@ outside the display. Each component contains vertically arranged text blocks.
 - Adjust component dimensions, padding, gaps, and optional borders.
 - Keep IDs stable when changing captions or formatting.
 
-This is a file-based workflow while the browser editor is being built. Invalid
-input is rejected before image creation; an existing output is preserved when
-layout validation fails. Path checks also reject output aliases of the inputs
-or another output; Unix hard-link identity is checked as well. Inputs are capped
+The CLI checks the layout before it creates an image. If the check fails, it keeps any existing output file. Path checks also reject output aliases of the inputs
+or another output. Unix hard-link identity is checked as well. Inputs are capped
 at 1 MiB each. Output-image writes
 are not a transactional layout/configuration store.
 
@@ -55,7 +52,7 @@ limits to exercise other sizes.
 Each snapshot combines a `connection_id`, typed `dataset`, successful-fetch time,
 stale interval, optional source `observed_at`, and optional `last_error`. All
 timestamps are Unix seconds. Keep the last good dataset and update `last_error`
-when modelling a failed fetch; its content stays visible with a stale label.
+when modelling a failed fetch. Its content stays visible with a stale label.
 
 Bindings match the complete connection/dataset/field identity. Dataset names
 can repeat across different connections. Numeric precision and literal
@@ -74,5 +71,5 @@ sh scripts/check.sh
 
 The complete check builds the guest and includes the compiled-plugin-to-renderer
 workflow, alongside model, renderer, CLI, and Wasm boundary tests. It needs the
-Wasm target and permission to open loopback sockets. It is desktop validation;
+Wasm target and permission to open loopback sockets. It is desktop validation.
 Pi resource measurements and physical panel tests are still separate work.

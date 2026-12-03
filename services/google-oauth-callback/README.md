@@ -1,20 +1,18 @@
 # Paperphase Google connection service
 
-Node 24+ with no external packages. Supports shared Google account linking and
-renewal, plus the original stateless callback for privately configured clients.
-The service never connects to a Pi; its browser returns to the originating LAN.
+Run this service with Node 24 or later. It has no external package dependencies.
+It supports shared Google sign-in, token renewal and the original callback for private clients.
+After sign-in, the browser returns to the Pi on the owner’s local network.
 
-- Shared client JSON and a persistent signing key are mounted as private files.
-- PKCE plus a Pi-only capability binds one-use browser tickets to the right Pi.
-- Pending sessions expire in ten minutes; tokens are processed transiently.
-- Refresh proofs survive restart with the same signing key. No user database.
-- `/` and `/privacy` explain connection and Google data handling; `/healthz`
-  proves liveness, while `/oauth/google/config` reports shared readiness.
+- Mount the shared client JSON and persistent signing key as private files outside the container build context.
+- PKCE and a Pi-only credential bind each single-use browser ticket to its Pi.
+- Pending sessions expire after ten minutes. The service processes tokens in memory.
+- Keep the signing key across restarts so existing refresh proofs remain valid. The service needs no user database.
+- Use `/healthz` to check that the process is running. Use `/oauth/google/config` to check shared sign-in readiness.
+- The home page and `/privacy` explain how the service handles Google data.
 
-Run tests with `node --test *.test.mjs`. Run the legacy-only server with
-`node server.mjs`. Shared deployment uses `compose.yaml` plus
-`compose.shared.yaml` behind Caddy. Secret files must stay outside the image's
-build context. Never log callback URLs or exchange/renewal bodies.
+Run `node --test *.test.mjs` from this directory. Start the private-client callback with `node server.mjs`.
+For shared sign-in, deploy `compose.yaml` and `compose.shared.yaml` behind Caddy. Keep callback URLs and exchange or renewal bodies out of logs.
 
 Full setup: `DEPLOY.md` in a prepared bundle, or the repository's
 [Google Calendar guide](https://github.com/Odd-Orbit-Software/Paperphase/blob/main/docs/usage/google-calendar.md).

@@ -4,7 +4,7 @@ members = ["crates/*", "examples/temperature-plugin", "plugins/*"]
 default-members = ["crates/paperphase", "crates/paperphase-core", "crates/paperphase-render", "crates/paperphase-runtime", "crates/paperphase-plugin-sdk"]
 
 [workspace.package]
-version = "1.0.0"
+version = "1.1.0"
 edition = "2024"
 rust-version = "1.96"
 authors = ["Odd Orbit Software"]

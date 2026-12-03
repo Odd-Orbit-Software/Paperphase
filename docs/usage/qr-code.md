@@ -1,17 +1,14 @@
 # Put a QR code on the display
 
-1. Open **Data sources → Add data source → QR code**. Name the source so
-   you can find it when adding a component.
-2. Choose **Web address**, **Plain text**, **Wi-Fi network**, **Email address**,
-   **Phone number** or **SMS number**. For Wi-Fi, enter the SSID, choose the
-   security type and fill in the password if needed. Anyone who scans this
-   code or a copy of the preview can read the encoded credentials.
-3. Enable and save the connection. When the source shows **Last fetched**, open
-   **Display → Edit layout → Add component** and select **Scannable QR code**
-   from that source. Preview it, then choose **Save to display**.
-4. Scan the result with your phone. The component starts with a 160 px square.
-   If a longer payload is difficult to scan, increase **QR size (px)** and make
-   room for it in the layout. Keep other elements outside the white margin.
+1. Open **Data sources → Add data source → QR code**. Give the source a name.
+2. Choose **Web address**, **Plain text**, **Wi-Fi network**, **Email address**, **Phone number** or **SMS number**.
+   For Wi-Fi, enter the SSID and security type. Enter a password if the network requires one.
+   Anyone who scans the display or a copy of the preview can read the encoded credentials.
+3. Enable the connection. Save it. Wait until the source shows **Last fetched**.
+4. Open **Display → Edit layout → Add component**. Select **Scannable QR code** under your source.
+5. Check the preview. Choose **Save to display**. Scan the result with your phone.
+   The component starts at 160 px square. Increase **QR size (px)** if your phone cannot scan a long code.
+   Leave room for the larger component. Keep the white margin clear.
 
 To change the destination, edit and save the same data source. Components using
 that connection pick up the regenerated code. Web addresses must include
@@ -25,9 +22,8 @@ installs predate the change. To use it from a checkout, build with
 `--connector-bindings plugins/bindings.example.json` from the repository root.
 This registration file references the workspace’s built guest modules.
 
-For an existing custom Pi installation, add the `qr.code` entry from
-[the example bindings](../../plugins/bindings.example.json) to the installation’s
-bindings file and set its Wasm path to the installed QR module. The bootstrap
+For a custom Pi installation, copy the `qr.code` entry from the [example bindings](../../plugins/bindings.example.json) into the installation’s bindings file.
+Set its Wasm path to the installed QR module. The bootstrap
 module path is `plugins/qr.code/plugin.wasm`. The entry grants offline execution.
 Keep existing connector entries. A managed installation also needs a plugin
 target in its supervisor inventory to receive independent QR package updates.
@@ -47,14 +43,14 @@ covers removal, reinstall and the one-time supervisor upgrade.
    the supervisor to report that the application is healthy.
 2. From the foundation.8 GitHub release, download the bootstrap archive and
    `SHA256SUMS` to an empty directory on the Pi. Check the archive and extract
-   just the QR guest. The example uses the existing test installation path.
+   just the QR guest. The example uses `/opt/paperphase`. Substitute your installation directory in both the shell command and the JSON entry.
 
    ```sh
    archive=paperphase-bootstrap-aarch64-unknown-linux-gnu.tar.gz
    grep -F "  $archive" SHA256SUMS | sha256sum --check
    tar -xzf "$archive" paperphase/plugins/qr.code/plugin.wasm
    install -D -m 0644 paperphase/plugins/qr.code/plugin.wasm \
-     /home/pmck/paperphase-test/plugins/qr.code/plugin.wasm
+     /opt/paperphase/plugins/qr.code/plugin.wasm
    ```
 
 3. With the updater idle, stop `paperphase.service` and back up
@@ -64,7 +60,7 @@ covers removal, reinstall and the one-time supervisor upgrade.
    ```json
    {
      "connector_id": "qr.code",
-     "wasm": "/home/pmck/paperphase-test/plugins/qr.code/plugin.wasm",
+     "wasm": "/opt/paperphase/plugins/qr.code/plugin.wasm",
      "offline": true,
      "work_budget": { "response_bytes": 65536, "fuel": 300000000 },
      "stale_after_secs": 604800

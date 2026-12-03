@@ -1,14 +1,13 @@
 # Dublin Bus connector
 
-Status: implemented; desktop and live validation are recorded in the
-[design](../design/dublin-bus.md) and changelog. The requested first stop is **2813**, with
-multiple stop numbers accepted per connection and the API key entered privately
-in the generated settings panel. This is separate from the working Luas plugin.
+The Dublin Bus connector supports several stop numbers per connection. Ranelagh Road (2813) was the first requested stop.
+Owners enter their NTA API key in private settings. Luas uses a separate connector.
+The [design](../design/dublin-bus.md) and [changelog](../../changelog.md) record desktop and live checks.
 
 ## Verified provider constraints
 
 - Use the current NTA GTFS-Realtime service. The previous stop-oriented RTPI
-  service was retired; do not build against that interface.
+  service was retired. Do not build against that interface.
 - The [NTA portal](https://developer.nationaltransport.ie/) requires a developer
   subscription/key. Its [usage policy](https://developer.nationaltransport.ie/usagepolicy)
   allows one request per token every 60 seconds. Do not alternate keys to
@@ -39,21 +38,20 @@ The existing 64 KiB guest HTTP buffer suits weather and stop forecasts. Do not
 silently remove that bound for all plugins to accommodate a national feed.
 The measured feed and schedule joins use a trusted per-registration 8 MiB
 response/500 million fuel grant. Other connectors keep their existing defaults. Stream the large static
-stop-times member and retain selected stops only; do not load its entire CSV.
+stop-times member and retain selected stops only. Do not load its entire CSV.
 
-Implemented datasets are one summary row per selected stop and typed departure rows
-with stop number, route, destination, predicted time, provider observation time
-and prediction status. Preserve the distinction between real-time, scheduled,
+The connector publishes one summary row per selected stop.
+Each departure row contains the stop number, route, destination, predicted time, provider observation time and prediction status. Preserve the distinction between real-time, scheduled,
 cancelled, unavailable, valid empty and stale content. A missing trip/static join
 must not invent a destination or turn an unavailable forecast into a due bus.
 The requested scheduled fallback uses an explicit Scheduled label and service
-calendar checks; cancellations/skips retain priority over timetable entries.
+calendar checks. Cancellations/skips retain priority over timetable entries.
 
 The settings panel and compiled module use the standard connection/editor flow.
 Reference preparation is visible and does not consume a real-time request slot.
 Keys remain private in saved settings and are never committed as test fixtures.
 
-## Completion checks (desktop completed; Pi pending)
+## Completion checks (desktop completed. Pi pending)
 
 - Validate stop lists and route filters, including multiple stops, unknown codes,
   duplicates, leading zeros and invalid input.

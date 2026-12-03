@@ -1,9 +1,8 @@
 # Plugin-owned icons
 
-Weather artwork and condition mapping live in `plugins/weather`. The host has a
-shared PNG loader and icon renderer, with no weather-specific artwork, code
-mapping, SVG engine, or image network requests. Assets are local companion files
-to a registered Wasm module. UI package installation remains future work.
+The weather plugin supplies artwork and condition mappings from `plugins/weather`.
+The host loads local PNG files beside the Wasm module and renders the selected icon.
+It needs no weather-specific mapping, SVG engine or image download. See [plugin management](plugin-management.md) for packaged installation.
 
 ```mermaid
 sequenceDiagram
@@ -39,7 +38,7 @@ Each `icons.json` has `schema_version: 1`, pack `id` matching its connector ID,
 a display `name`, `variants: [{size, image}]`, and
 `icons: {semantic_key: {column, row}}`. Each variant is a grid of square cells of
 its declared size. Rows/columns are zero-based. Layouts contain IDs rather than
-paths; the manifest resolves PNG paths relative to its own directory.
+paths. The manifest resolves PNG paths relative to its own directory.
 
 `IconStore` indexes `(pack_id, icon_id)` to pre-extracted `Sprite` variants.
 Each sprite stores its native size and MSB-first, row-padded one-bit pixels.
@@ -63,9 +62,9 @@ buffers or decoded for each render.
    `missing_icon` warning. Invalid field types produce `incompatible_format`.
    Stale snapshots retain their icon and receive the normal status indicator.
 
-Limits are 64 KiB per manifest, 1 MiB and 4,194,304 pixels per atlas, 128 icons and
-8 variants per pack, 32 MiB decoder allocation budget, and 8 MiB of extracted
-pixels across registered packs. Existing registration, layout and render-slot
+A manifest can use up to 64 KiB. Each atlas must fit within 1 MiB and 4,194,304 pixels.
+A pack supports up to 128 icons and eight variants. The decoder allocation limit is 32 MiB.
+Extracted pixels from all registered packs share an 8 MiB limit. Existing registration, layout and render-slot
 limits also apply. No display refresh capability is inferred from these assets.
 
 ## Weather artwork and keys
@@ -80,7 +79,7 @@ service needs only the generated PNGs and manifest. It does not need a browser.
 [Open-Meteo](https://open-meteo.com/en/docs) supplies WMO condition codes, not
 icon artwork. The guest publishes
 `icon-key` in current, hourly and daily datasets. Current and hourly clear/cloud
-variants use the provider's `is_day`; daily summaries use day variants. Unknown
+variants use the provider's `is_day`. Daily summaries use day variants. Unknown
 codes or missing day flags for day-dependent conditions use `unknown`.
 
 | Codes | Semantic keys |

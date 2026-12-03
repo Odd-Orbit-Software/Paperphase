@@ -22,10 +22,9 @@ policy. The physical display representation is the main working surface.
 
 ## Operating Context
 
-The Rust service runs on a Pi and serves a browser editor over the owner's LAN.
-Development and this UI review run locally against synthetic fixtures. The
-current service uses a simulated display backend; a separate one-shot physical
-full refresh has been tested. Automatic physical updates remain planned.
+The Rust service runs on a Pi and serves the editor over the local network.
+The simulator uses the same renderer as the physical display. The owner confirmed full and partial refresh on the monochrome Waveshare V2.
+Use local sample data for UI reviews. See the [panel results](docs/usage/foundation-harness.md#foundation-progress) for hardware evidence.
 
 ## Capabilities and Constraints
 
@@ -39,8 +38,8 @@ full refresh has been tested. Automatic physical updates remain planned.
   onboarding and explicit Web client JSON import are implemented and tested
   locally on `google-onboarding`. Shared VPS deployment, Google verification,
   real consent/renewal and native Pi acceptance remain separate pending checks.
-- Component design before placement is the next functional feature, separate from
-  this review of current flows. Preserve its agreed scope in docs/planning.
+- Owners can create a reusable component before placing it on the canvas. The [designer guide](docs/usage/component-designer.md) describes the workflow.
+
 - Keep secrets masked and out of screenshots, logs, source assets and fixtures.
   Local review data and account states must be synthetic.
 - Experimental version remains 0.1.0; early stable release has not been reached.
@@ -54,10 +53,7 @@ brand's dark/violet palette throughout. Orbi is available as a supporting mascot
 the owner approved Orbi on the About page only on 2026-11-15. The routine
 workspace uses the logo and attribution without mascot illustrations.
 
-Approved company references: ../Odd-Orbit-Brand/guide/BRAND-GUIDE.md and its exact
-logo artwork. Mascot references: ../Orbi/CHARACTER-BIBLE.md,
-../Orbi/STYLE-GUIDE.md and ../Orbi/canonical/approved-references/. Existing raster
-assets have opaque backgrounds and must not be represented as transparent art.
+Use the approved [brand assets](web/assets/brand/README.md) from this repository. Preserve their opaque backgrounds and proportions.
 
 ## Evidence on Hand
 

@@ -1,6 +1,6 @@
 # Run the desktop editor
 
-From the repository root, build and start the Rust service:
+Run these commands from the repository root. The first builds the executable. The second starts the editor.
 
 ```sh
 cargo build --locked -p paperphase
@@ -8,13 +8,13 @@ cargo run --locked -p paperphase -- serve
 ```
 
 Open <http://127.0.0.1:8080> in a desktop browser. The executable contains the
-compiled frontend assets; Node is not needed to run it. The default workspace is
+compiled frontend assets. Node is not needed to run it. The default workspace is
 `.paperphase/workspace.json`, created on first launch. The default layout leaves
 space below the header/weather/agenda components for new components. Sample data
 is fictional. With no registered modules the service makes no source API requests.
 The host clock drives time/date blocks
 and marks old fixtures stale. Add `--now 1700000000` for deterministic fixture
-freshness; this also freezes time/date blocks until the service restarts. For the compiled
+freshness. This also freezes time/date blocks until the service restarts. For the compiled
 weather and headline integrations, see [weather/RSS setup](weather-and-rss.md).
 
 For access from another LAN computer:
@@ -24,35 +24,40 @@ cargo run --locked -p paperphase -- serve --listen 0.0.0.0:8080
 ```
 
 Open `http://<host-IP>:8080`. There is no login. Known host IPs, the machine's
-hostname/`.local` hostname, and localhost are accepted; reverse-proxy/custom
+hostname/`.local` hostname, and localhost are accepted. Reverse-proxy/custom
 hostname configuration is not part of this slice. Binding LAN exposes the editor
 to other users who can reach that port.
 
 ## Edit and save
 
 1. **On display** shows the last completed simulator frame. **Edit layout** opens
-   a separate draft; select components on the canvas or in the strip below it.
+   a separate draft. Select components on the canvas or in the strip below it.
 2. Drag to move, or use the bottom-right handle to resize. Red means the proposed
    rectangle is invalid. Dropping it restores the last valid position. Snap uses
-   an eight-pixel grid; numeric placement and arrow keys allow exact adjustments.
+   an eight-pixel grid. Numeric placement and arrow keys allow exact adjustments.
 3. Change content in **Content**. Use **Position** for geometry and **Style** for
-   typography, spacing and borders. Blocks flow vertically; fonts retain their size
+   typography, spacing and borders. Blocks flow vertically. Fonts retain their size
    as the component changes shape. Data blocks select a dataset, field, and row.
    Rendering warnings and stale-data information appear below the blocks.
 4. Use Undo/Redo or switch to On display to compare. Save writes the layout and
-   starts a simulated refresh; Discard reloads the last saved layout. A tab with
+   starts a simulated refresh. Discard reloads the last saved layout. A tab with
    an outdated base revision retains its draft and asks you to discard before
    editing the newer layout.
 
-Keyboard: arrows move one pixel, Shift+arrows eight pixels, Delete removes a
-selected component, Ctrl/Cmd+Z undoes, Ctrl/Cmd+Shift+Z redoes, Ctrl/Cmd+S saves,
-and Escape cancels a drag or clears selection. Text inputs use native text undo.
+| Key | Action |
+| --- | --- |
+| Arrow / Shift + Arrow | Move the selection by one / eight pixels |
+| Delete | Remove the selected component |
+| Ctrl/Cmd + Z | Undo (inside a text field, undo the last text edit) |
+| Ctrl/Cmd + Shift + Z | Redo |
+| Ctrl/Cmd + S | Save |
+| Escape | Cancel a drag or clear the selection |
 
 ## Time, date, and quiet hours
 
 In Edit layout, choose **Add component → Time & date**. It starts with separate
 time/date blocks in
-Europe/Dublin, using 24-hour time. Each block has its own timezone; change both
+Europe/Dublin, using 24-hour time. Each block has its own timezone. Change both
 when moving the entire clock to another timezone. Choose time, date, or both,
 12/24-hour time, and long/short/ISO/weekday date formats in **Content**. Typography
 and placement work like other blocks. With a real clock, time updates at minute
@@ -61,7 +66,7 @@ boundaries and date-only blocks at local date boundaries. `--now` freezes both.
 **Device** opens quiet hours and starts a display draft if needed. Enable quiet
 hours, choose a timezone and pause/resume times, then Save. Advanced refresh
 policy is collapsed below the everyday controls. The interval may cross midnight. Equal start/end times
-are rejected; disable the checkbox to allow updates throughout the day. Undo,
+are rejected. Disable the checkbox to allow updates throughout the day. Undo,
 Redo, and Discard include these settings.
 
 During quiet hours, the header says **Quiet hours · paused** and On display keeps
@@ -70,18 +75,18 @@ the newest saved layout is rendered with the current clock and freshness. Drafts
 can still be edited and previewed while paused.
 
 **Refresh display** evaluates the saved layout immediately. It respects quiet
-hours and skips a refresh when pixels are unchanged; it does not fetch new API
+hours and skips a refresh when pixels are unchanged. It does not fetch new API
 data or render an unsaved draft. The simulator initialises its frame anew on
 startup, so it does not preserve pre-restart pixels during a quiet period.
 
 See the [clock and refresh design](../design/clock-and-refresh.md) for state and
-boundary behaviour. Panel-specific refresh budgets and maintenance are pending.
+boundary behaviour. See the [physical display guide](physical-display.md) for panel limits and maintenance intervals.
 
 Use **Data sources** in the top bar for [connector-defined settings forms](connections.md).
-These records save independently of layout drafts. Real services lead the picker;
-demo/testing connectors are under **Advanced: demo & test connectors**. The
+These records save independently of layout drafts. Real services lead the picker.
+Demo/testing connectors are under **Advanced: demo & test connectors**. The
 Demo weather settings
-descriptor is settings-only; the Temperature connector can
+descriptor is settings-only. The Temperature connector can
 [run through a registered compiled module](compiled-connectors.md).
 
 Refresh mode, reason and saved/displayed revisions are available in **Device**.
@@ -93,9 +98,8 @@ requests and maintenance thresholds using the [refresh policy guide](refresh-con
 Select a component in **Edit layout**, then choose **Position → Position elements
 freely**. For an existing positioned component, choose **Edit individual elements**.
 This explicit action converts vertical content to positioned boxes using the
-Rust renderer's measurements. If some blocks are hidden or their measured boxes
-cannot fit inside its content area, enlarge the component or adjust the font sizes/gap
-and try again.
+Rust renderer's measurements. If a block is hidden or its box does not fit, enlarge the component or reduce its font size or gap.
+Then try the conversion again.
 
 The canvas now focuses on that component. Select an element on the canvas or in
 the strip below the canvas, drag it, or resize with its corner handle. **Element X/Y** are
@@ -107,13 +111,13 @@ Elements may overlap inside a component, but cannot occupy the hatched
 data-status strip. Whole components cannot overlap. Increasing
 padding, adding a data binding, or shrinking the component must leave every box
 inside the available area. Resize or move its elements first when necessary.
-Delete removes the selected element; a component must keep at least one.
+Delete removes the selected element. A component must keep at least one.
 
 **Back to components** returns to the full layout. **Use vertical flow** restores
-automatic top-to-bottom arrangement; Undo recovers the positioned boxes. Escape
+automatic top-to-bottom arrangement. Undo recovers the positioned boxes. Escape
 clears the element selection, and a second Escape returns to the full layout.
 Save applies the complete layout and returns to **On display**. Plugin icon packs
-are supported; repeating lists and charts remain planned.
+are supported. Repeating lists and charts remain planned.
 
 ## Alternate layouts, fixtures, and backup
 
@@ -127,9 +131,9 @@ cargo run --locked -p paperphase -- serve \
 
 `--seed-layout` applies only when the workspace does not exist. Existing saved
 layouts always take precedence. Stop the service before copying/restoring the
-workspace; copy custom snapshot files separately. Keep a backup before editing
-JSON manually. Invalid state stops startup with an error; it is never silently
-replaced. A `.lock` file alongside the workspace can remain after exit; the OS
+workspace. Copy custom snapshot files separately. Keep a backup before editing
+JSON manually. Invalid state stops startup with an error. It is never silently
+replaced. A `.lock` file alongside the workspace can remain after exit. The OS
 releases its lock automatically. Only one service may own a workspace at a time.
 
 To change the display profile, create a new workspace with the desired seed
@@ -169,7 +173,7 @@ This updates screenshots under `docs/design/images`, including the editor,
 quiet hours, connection settings, compiled data, internal element editing, and refresh policy. Playwright
 failure traces and local workspaces are ignored by Git. Rust checks need the
 compiled guest target and loopback access as described in
-[foundation-harness.md](foundation-harness.md). These are desktop checks; they do
+[foundation-harness.md](foundation-harness.md). These are desktop checks. They do
 not establish Pi memory/performance, Google OAuth, or physical panel support.
 
 For compact designs before placement and reusable plugin designs, see

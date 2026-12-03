@@ -1,11 +1,8 @@
 # Owner workspace
 
-The `UIUX` branch implements the owner's approved canvas/task-dock direction.
-The local browser remains a client of the existing Rust layout, preview,
-connection and Google APIs; the redesign does not change persisted schemas.
-Paperphase retains its warm paper/green identity. See [DESIGN.md](../../DESIGN.md)
-for normative styling tokens and [the direction contract](../planning/uiux-direction.md)
-for the accepted scope.
+The `UIUX` branch introduced the display canvas and its task controls.
+The browser uses the existing Rust APIs for layouts, previews, connections and Google accounts. Saved data uses the same schemas.
+[DESIGN.md](../../DESIGN.md) defines the paper and green palette. The [workspace plan](../planning/uiux-direction.md) records the approved scope.
 
 ![Implemented desktop workspace](images/uiux-desktop.png)
 
@@ -14,7 +11,7 @@ Actual local screens: [data sources](images/uiux-sources.png),
 [Google prerequisites](images/uiux-google-setup.png),
 [Device](images/uiux-device.png), [element editor](images/uiux-elements.png),
 [About](images/uiux-about.png) and [narrow-screen reflow](images/uiux-mobile.png).
-Accounts/providers are synthetic; screenshots do not show private credentials.
+Accounts/providers are synthetic. Screenshots do not show private credentials.
 
 ## Navigation and state
 
@@ -28,7 +25,7 @@ scaled two-dimensional surface. Full phone editing is not a release commitment.
 container uses a nonmodal `dialog.show()` with normal document flow: navigation
 remains accessible and the task occupies a full page. Only destructive
 confirmations use `showModal()` with protected focus and a cancel-first action.
-Connection form changes block navigation until saved/discarded; display drafts
+Connection form changes block navigation until saved/discarded. Display drafts
 remain in memory when visiting another page. Device starts a display draft when
 needed. Saving or discarding returns to Display.
 
@@ -52,7 +49,7 @@ flowchart LR
 Display editing still uses a cloned `Layout` and `RefreshSettings`, one shared
 undo/redo history and explicit save/discard. Last displayed pixels and draft
 preview remain separate. Content mode, component selection and element selection
-retain their content bounds; internal items may overlap, while whole components
+retain their content bounds. Internal items may overlap, while whole components
 keep the non-overlap rule.
 
 ## Content and precision editing
@@ -60,7 +57,7 @@ keep the non-overlap rule.
 Content is the initial inspector tab. Literal text is editable immediately,
 without converting its flow layout. Content type changes are disclosed separately.
 Position holds pixel geometry and the deliberate **Position elements freely**
-action; the explanation identifies conversion into element boxes. Existing
+action. The explanation identifies conversion into element boxes. Existing
 positioned components expose **Edit individual elements**. Style holds typography,
 alignment, overflow, component naming, spacing, border and advanced refresh hints.
 
@@ -73,7 +70,7 @@ design before placement remains separate planned work.
 
 `retainFocus` captures the initiating control's logical identity, text selection
 and disclosure state around necessary subtree redraws. IDs identify static
-controls; visible accessible labels plus component/element/block scope identify
+controls. Visible accessible labels plus component/element/block scope identify
 rendered controls. Labelled change handlers retain their originating node during
 blur-triggered changes, when the browser may already report BODY as active.
 Tab records the intended next logical control and restores it after the native
@@ -86,10 +83,10 @@ while internal IDs remain in data attributes for stable model identity.
 
 ## Data sources and Google
 
-Add data source opens a service chooser. Real services lead; demo/example
+Add data source opens a service chooser. Real services lead. Demo/example
 connectors live under Advanced. Schema-driven fields retain all existing typed
 controls and secret semantics. Related settings use a two-column group where
-space permits; multiline/table/secret inputs use full width. Weather forecast
+space permits. Multiline/table/secret inputs use full width. Weather forecast
 options are disclosed separately. Saved-source deletion and account disconnect
 require named confirmations explaining consequences.
 
@@ -98,7 +95,7 @@ Advanced after setup. Selecting Calendar without an account opens prerequisites
 before creating a connection draft. A successful same-browser link resumes the
 calendar task using a non-secret `sessionStorage` intent marker containing only
 `calendar.google`. Account access tokens and OAuth credentials remain on the
-host; no credential values are put in that marker. Navigation to Google still
+host. No credential values are put in that marker. Navigation to Google still
 requires saving/discarding layout and connection drafts.
 
 Shared public OAuth and client JSON import are not added here. The callback,
@@ -108,7 +105,7 @@ PKCE, account isolation and server-side secret handling retain the existing
 ## Loading and recovery
 
 Workspace state is essential. Catalog, timezones, connector definitions,
-connections and icon packs load with `Promise.allSettled`; failed optional
+connections and icon packs load with `Promise.allSettled`. Failed optional
 metadata leaves the frame/editor available and offers Retry options. Initial
 workspace failure hides nonfunctional preview chrome and offers Retry connection.
 A transient polling outage retains the last completed frame and draft.
@@ -117,18 +114,16 @@ A transient polling outage retains the last completed frame and draft.
 
 The persistent footer reads **Developed by Odd Orbit Software** and uses the
 approved logo at 32 × 32 px. About carries a larger maker card and the approved
-Orbi portrait; routine editing contains no mascot. Exact source origins and
+Orbi portrait. Routine editing contains no mascot. Exact source origins and
 usage constraints are in [the asset README](../../web/assets/brand/README.md),
 with origin metadata also embedded in each PNG. Rust embeds and serves the
-images locally; About's portrait loads lazily. No remote fonts or image service
+images locally. About's portrait loads lazily. No remote fonts or image service
 are required, and the frontend bundle does not include the portrait bytes.
 
 ## Verification boundaries
 
-Browser coverage includes existing editing/plugin flows and targeted regressions
-for selection/Tab/movement/polling focus, preserving flow on content edits,
-optional metadata retry, initial failure retry, destructive confirmation,
-Google prerequisites and narrow-width access. Fixture accounts/providers are
+Browser tests cover editing and plugins. Focus tests cover selection, Tab, movement and polling.
+Other cases check flow after content edits, metadata and startup retries, destructive confirmations, Google prerequisites and narrow windows. Fixture accounts/providers are
 synthetic. Desktop checks do not establish Pi resource use, real Google consent
 or physical display behaviour. Those validations remain separate.
 

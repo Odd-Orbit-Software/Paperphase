@@ -4,9 +4,9 @@ After=network.target
 
 [Service]
 Type=simple
-User=pmck
-WorkingDirectory=/home/pmck/paperphase-test
-ExecStart=/home/pmck/paperphase-test/bin/paperphase demo-source --listen 127.0.0.1:9001
+User=paperphase
+WorkingDirectory=/opt/paperphase
+ExecStart=/opt/paperphase/bin/paperphase demo-source --listen 127.0.0.1:9001
 Restart=on-failure
 RestartSec=10
 NoNewPrivileges=yes

@@ -1,15 +1,11 @@
 # Install and uninstall plugins from the editor
 
-The owner wants to install and uninstall plugins from the Paperphase repository
-and other repositories before work starts on GPIO buttons. The owner confirmed
-that the current Pi lacks the QR plugin, making it the first physical test of
-installation on an existing device. Foundation.11 implements the editor and
-supervisor flow. See the [implemented design](../design/plugin-management.md)
-and [operator guide](../usage/release-updates.md#install-or-uninstall-a-plugin).
-The owner requested that this publication leave the live Pi untouched.
-Before foundation.11 the updater could replace a signed package for a registered
-target. On an older Pi, adding QR manually requires a runtime binding and an
-updater target. See the [QR registration procedure](../usage/qr-code.md).
+Foundation.11 introduced plugin installation and removal from the official repository and other GitHub repositories.
+The first planned test used QR on an existing Pi that lacked the plugin. The release itself left the live Pi untouched.
+See the [implemented design](../design/plugin-management.md) and [operator guide](../usage/release-updates.md#install-or-uninstall-a-plugin).
+
+Earlier supervisors could replace a signed package only for a registered target. Manual setup also required a runtime binding.
+See the [QR registration procedure](../usage/qr-code.md).
 
 ## Owner flow
 
@@ -29,7 +25,7 @@ updater target. See the [QR registration procedure](../usage/qr-code.md).
    affected sources, layout components and saved designs. Keep their settings
    and placements by default. Mark affected sources and components as
    unavailable while the plugin is absent. Offer **Reinstall** from the
-   original publisher; show the same access review as a first install.
+   original publisher. Show the same access review as a first install.
 
 ## Proposed implementation
 
@@ -58,7 +54,7 @@ updater target. See the [QR registration procedure](../usage/qr-code.md).
 - Handle uninstall through the supervisor's transaction and recovery path.
   Quiesce work for that connector, remove its runtime binding and updater
   target, and verify after restart that it is absent. Handle plugins installed
-  from a bootstrap baseline as well as downloaded slots; removing a downloaded
+  from a bootstrap baseline as well as downloaded slots. Removing a downloaded
   slot alone could reactivate the baseline. Release unused managed package
   files after health approval. Retain the package and registration needed
   to roll back an interrupted or failed uninstall.
@@ -85,4 +81,5 @@ updater target. See the [QR registration procedure](../usage/qr-code.md).
    source is marked unavailable, the page is preserved, and Update all leaves
    QR absent. Reinstall it and verify that the same source and placement
    render the original QR without re-entry. Confirm it is eligible for
-   independent updates again. Run this cycle before GPIO work.
+   independent updates again. The owner reported this QR acceptance cycle passed
+   on the current Pi on 2026-12-01.

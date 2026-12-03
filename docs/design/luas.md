@@ -1,13 +1,12 @@
 # Luas departures
 
-`plugins/luas` is a compiled Rust/Wasm connector for Luas stop forecasts. One
-host-supplied HTTPS GET returns both directions and the service message. The
-plugin does not contain an HTTP client or draw its own display pixels. Its
-settings and templates use the existing generic connection/editor paths.
+The Rust/Wasm module in `plugins/luas` reads Luas stop forecasts.
+One HTTPS GET through the host returns both directions and the service message.
+The host handles network access and draws the pixels. The editor uses the standard connection forms and component templates.
 
 The first live setup is Charlemont (`CHA`), both directions. The bundled selector
 contains the 67 stops returned by the provider's `action=stops` response on
-2026-11-11. Stop metadata belongs to the plugin in `stops.json`; the current
+2026-11-11. Stop metadata belongs to the plugin in `stops.json`. The current
 experimental definitions/templates remain in the shared connector catalog.
 
 ```mermaid
@@ -47,7 +46,7 @@ existing total catalog byte budget, to accommodate the complete stop list.
 `Due` and numeric zero publish zero minutes with status `due`. Other valid
 non-negative integer forecasts publish `expected`. Missing/unrecognised times
 retain the destination with null minutes, `Time unavailable` and status
-`unknown`; they never become zero. Sorting is stable by numeric minutes, with
+`unknown`. They never become zero. Sorting is stable by numeric minutes, with
 unknown times last, separately within each direction. Inbound rows precede
 outbound rows in the combined dataset. Equal forecasts remain separate because
 they may represent distinct trams.
@@ -58,7 +57,7 @@ arrivals with zero rows and keep the service message in the summary. Destination
 filters can instead produce `No matching trams forecast`. A direction excluded
 by settings publishes `Direction not selected` in its summary field. A missing
 platform/direction produces no forecasts, not an invented arrival. The service
-message is displayed verbatim after whitespace normalisation; it is not
+message is displayed verbatim after whitespace normalisation. It is not
 interpreted as a guarantee of normal service.
 
 ## Parsing and freshness
@@ -79,23 +78,23 @@ interpreted as a guarantee of normal service.
    timezone field supplied by the API. Reject skipped local times. During an
    autumn overlap choose the earlier instant so uncertain data goes stale early.
 5. Publish the board and arrivals together, with the same provider observation
-   time. The renderer retains the provider's minute values between fetches;
-   it does not decrement estimates from an old payload.
+   time. The renderer retains the provider's minute values between fetches.
+   It does not decrement estimates from an old payload.
 
 `Publication.additional_observed_at` is a new optional map from additional
 **dataset ID** to Unix observation time. Keys must refer to declared additional
-datasets; at most seven entries are allowed. The runtime passes it through and
+datasets. At most seven entries are allowed. The runtime passes it through and
 the host persists it on each corresponding snapshot. Omission preserves the
 existing fetch-time semantics for forecast datasets such as weather's future
 hourly/daily values. Legacy publication calls remain unchanged. Luas uses this
 map so a newly fetched old feed is stale in both datasets. Each snapshot uses
-the older of provider/fetch time; future observations also remain stale.
+the older of provider/fetch time. Future observations also remain stale.
 
 The example registration defaults to 60-second polling and a 60-second shared
 origin spacing, with data stale after 120 seconds. These are conservative project
 settings, **not a published Luas quota**. Multiple stops share that origin budget,
 so each may update less often than its requested interval. The scheduler ranks
-eligible work by its own polling deadline before applying ID tie-breaking; a
+eligible work by its own polling deadline before applying ID tie-breaking. A
 shared origin deadline cannot let the first connection monopolise every slot.
 Polling/backoff metadata survives restarts, and Fetch now cannot bypass it.
 Failure retains both datasets and marks them stale. Quiet hours affect display
@@ -107,7 +106,7 @@ The main 464 × 320 board places inbound/outbound text in separate columns, with
 the stop, service message, update time and attribution shared above/below them.
 A narrower 320 × 288 template uses a combined vertical board. Both default to
 three trams per direction. Larger row counts or long destinations may require
-resizing/editing the element boxes; overflow is reported, not silently scaled.
+resizing/editing the element boxes. Overflow is reported, not silently scaled.
 Normal geometry validation prevents overlaps and protects the host status strip.
 
 ![Luas settings](images/luas-settings.png)
@@ -126,8 +125,8 @@ responses supplied an explicit empty placeholder. See the plugin's
 
 No numeric polling allowance or service availability guarantee was found in the
 published listing. Confirm current provider guidance before wider deployments
-or increasing request frequency. This integration uses the dedicated Luas feed;
-it does not depend on the separate deprecated general RTPI service or implement
+or increasing request frequency. This integration uses the dedicated Luas feed.
+It does not depend on the separate deprecated general RTPI service or implement
 NTA GTFS-Realtime, buses, DART, journey planning or historical arrival storage.
 
 ## Validation

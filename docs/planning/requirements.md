@@ -1,8 +1,7 @@
 # Requirements
 
-Status: agreed requirements from the planning conversation; unresolved details are
-identified explicitly. Foundation implementation has started; see the
-[implemented harness](../design/plugin-foundation.md).
+This plan records agreed requirements and identifies decisions that remain open.
+The [plugin harness](../design/plugin-foundation.md) implements the first foundation checks.
 
 ## Purpose
 
@@ -24,7 +23,7 @@ the project attribution identity.
 - Rust for the core service.
 - Sandboxed WebAssembly plugins compiled to native machine code for execution.
   Plugin authors can share packages through GitHub or similar sites. Final
-  runtime selection depends on Zero 2 W measurements; the package format and
+  runtime selection depends on Zero 2 W measurements. The package format and
   versioned host API still need specification.
 - One independent service on one Pi with one attached display initially.
 - Headless, 64-bit Raspberry Pi OS Lite, mains power, automatic startup at boot.
@@ -34,7 +33,7 @@ the project attribution identity.
 - Plugin installation through the web UI from a package upload or GitHub release
   URL. Restarting after installation is acceptable.
 - Update both the core application and installed plugins from GitHub releases
-  through the web UI. A restart is acceptable; the physical screen must show an
+  through the web UI. A restart is acceptable. The physical screen must show an
   Updating message before the running service stops.
 - TypeScript compiled to browser JavaScript for the frontend, served by the Rust
   service. No Node.js server is required on the Pi.
@@ -45,20 +44,20 @@ Initial hardware is a monochrome Waveshare 7.5-inch e-paper HAT purchased in
 March 2024. On 2026-11-14 the owner inspected the labels and reported **HAT
 revision 2.3** and **screen V2**. These identify the board and panel revisions
 separately. Waveshare documents the monochrome V2 screen as **800 × 480**,
-matching the simulator; this supersedes the earlier recollection of 800 × 400.
+matching the simulator. This supersedes the earlier recollection of 800 × 400.
 
 Use Waveshare's `epd7in5_V2` driver as the initial reference. The vendor
 distinguishes current V2 and pre-September-2023 `V2_old` programs. On 2026-11-14
 the current V2 reference produced a correct physical full refresh, visually
 confirmed by the owner, in 5.74 seconds. SPI0/CE0 and the vendor's Rev2.3 GPIO map
-worked; BUSY returned idle, deep sleep completed and GPIOs were released.
+worked. BUSY returned idle, deep sleep completed and GPIOs were released.
 Fast/partial refresh, ghosting/maintenance budgets, repeated sleep/resume and
 interrupted-update recovery remain unvalidated. A HAT revision by itself does
 not identify a panel controller or establish refresh capabilities.
 
 Begin with this exact panel and a simulated display. Eventually support the
 Waveshare e-paper models covered by its supplied driver software. Each model
-requires an explicit capability profile and validation; compatibility is not
+requires an explicit capability profile and validation. Compatibility is not
 implied by using the same HAT or vendor driver repository.
 
 Plugins express update requirements. The host can defer an update or select a
@@ -75,7 +74,7 @@ displayed content from newer available data.
 
 | Integration | Required behaviour | Unresolved details |
 | --- | --- | --- |
-| Weather | Location-based current, hourly and daily forecasts, including rain timing and condition symbols | Open-Meteo implemented first; location search remains later work |
+| Weather | Location-based current, hourly and daily forecasts, including rain timing and condition symbols | Open-Meteo implemented first. Location search remains later work |
 | Air quality | Independent location-based air-quality connection after weather/RSS | Fields, presentation and provider setup to finalise |
 | Google Calendar | Combine selected calendars from multiple accounts into one agenda, with source labels | Account-linking flow and display formats |
 | Luas | Local stop arrival forecasts in Ireland | Stops, directions, API availability and usage limits |
@@ -87,23 +86,23 @@ of them in the first engineering milestone.
 
 The agreed Google setup leads with a shared Web application client hosted at
 `auth.paperphase.oddorbit.software`, so ordinary owners need no Cloud project.
-The owner deploys the Docker/Caddy service on their sensitive VPS themselves;
-the agent must not access it. The shared client secret stays there. Each Pi
+The owner deploys the Docker/Caddy service on their sensitive VPS themselves.
+The agent must not access it. The shared client secret stays there. Each Pi
 keeps its own tokens and PKCE proof, with one-use sessions/tickets returning the
 browser to that editor's actual authority. No fixed Pi hostname or inbound
 network connection is required. Token exchange and renewal pass transiently
-through the hosted service; calendar content goes directly from Google to Pi.
+through the hosted service. Calendar content goes directly from Google to Pi.
 Live shared consent/renewal and production verification are separate acceptance
 checks. Existing privately configured accounts retain their IDs and direct
 renewal, and reconnect uses their original method.
 
 Advanced setup accepts Google's downloaded Web application client JSON,
 validates it and saves credentials privately after explicit review. The owner
-supplies the real file directly to the application; agent development uses
+supplies the real file directly to the application. Agent development uses
 synthetic fixtures. JSON, secrets, token values and renewal proofs stay out of
 status responses, logs, screenshots and release assets. A separately mounted
-operator client JSON and persistent signing key configure the hosted service;
-they do not belong in its build context. See [Google onboarding](google-onboarding.md).
+operator client JSON and persistent signing key configure the hosted service.
+They do not belong in its build context. See [Google onboarding](google-onboarding.md).
 
 Calendar presentation must allow users to hide descriptions, locations, or event
 titles while retaining useful availability information. Apply the same privacy
@@ -116,7 +115,7 @@ API or credentials. Allow time, date, or both, with a selectable timezone,
 12/24-hour time, and date formatting. Use the same presentation customisation
 and placement rules as other components.
 
-Default to minute-level time updates; date-only content changes at local date
+Default to minute-level time updates. Date-only content changes at local date
 boundaries. Physical updates remain subject to the display refresh policy and
 quiet hours.
 
@@ -147,7 +146,7 @@ quiet hours.
   defaults, internal overflow and lack of free display space must not block
   access to the designer. Allow dimensions, content, bindings and presentation
   to be adjusted in an independent draft, then validate and place the result
-  explicitly. Failed placement retains the editable design; cancellation leaves
+  explicitly. Failed placement retains the editable design. Cancellation leaves
   the main layout unchanged. Implement this after the Google Calendar plugin,
   as recorded in the [delivery plan](delivery-plan.md#component-design-before-placement).
 - Keep plugin artwork and its licence in the plugin package. The host provides
@@ -160,7 +159,7 @@ quiet hours.
 - Plugin-provided setting definitions generate settings panels, including
   polling intervals, credentials, and integration-specific configuration.
 - Provide a per-connection "Fetch now" action and a "Refresh display now" action.
-  Fetching remains subject to provider limits; physical updates remain subject
+  Fetching remains subject to provider limits. Physical updates remain subject
   to the panel refresh policy and quiet hours. Fetching data and refreshing the
   display are distinct operations.
 
@@ -171,7 +170,7 @@ quiet hours.
 - Distinguish a successful empty result from a failed fetch.
 - Support bounded historical data storage for future graph components, such as
   air-quality history. Air quality is now agreed as a separate plugin after the
-  first weather/RSS slice; historical graph storage remains separate work.
+  first weather/RSS slice. Historical graph storage remains separate work.
 - Historical retention limits and stale thresholds remain to be selected.
 
 ## Application updates
@@ -185,7 +184,7 @@ URL. Keep package upload installation as well.
 A service restart is acceptable. Before stopping it for activation, render an
 Updating message on the physical screen and wait for that display operation to
 complete. The message must remain visible while the service is unavailable.
-The browser should report progress and reconnect after restart; restore normal
+The browser should report progress and reconnect after restart. Restore normal
 screen content according to the saved display and quiet-hours state after a
 successful health check. A failed update must report its outcome and restore the
 previous usable version/content when rollback succeeds.
@@ -243,7 +242,7 @@ Version 1.0.0 marks the first stable stage. Increment the host minor version on 
 - [Waveshare 7.5-inch manual](https://www.waveshare.com/wiki/7.5inch_e-Paper_HAT_Manual):
   panel revisions, resolution, refresh modes, and maintenance guidance.
 - [Raspberry Pi Zero 2 W](https://www.raspberrypi.com/products/raspberry-pi-zero-2-w/):
-  512 MB RAM and a 64-bit-capable processor; installed OS architecture is separate.
+  512 MB RAM and a 64-bit-capable processor. Installed OS architecture is separate.
 - [TII Luas forecasting dataset](https://data.gov.ie/dataset/luas-forecasting-api):
   stop-specific arrival forecasts. The listing does not prove present endpoint
   availability or establish a polling allowance.
