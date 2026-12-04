@@ -7,7 +7,7 @@ import { bindDesign, compactDesign, designFits, designGeometryValid, friendlyFie
 import { contentBounds, validElement, validElements, positioned, freeElementRect } from './elements';
 type Policy = { min_interval_ms: number; full_after_partials: number; full_after_secs: number; max_partial_area_percent: number };
 type Operation = { mode: 'partial' | 'full'; reason: string; region: Rect; revision: number };
-type RefreshStatus = { profile: { id: string; partial?: boolean; scheduled_full?: boolean; max_partials: number; max_full_age_secs: number; max_partial_area_percent: number; min_interval_ms: number }; active: Operation | null; last_completed: Operation | null; partial_count: number; baseline_known: boolean; failures: number; wait_ms: number };
+type RefreshStatus = { profile: { id: string; partial?: boolean; scheduled_full?: boolean; default_update_secs?: number; min_partial_interval_ms?: number; max_partials: number; max_full_age_secs: number; max_partial_area_percent: number; min_interval_ms: number }; active: Operation | null; last_completed: Operation | null; partial_count: number; baseline_known: boolean; failures: number; wait_ms: number };
 type RefreshSettings = { policy: Policy; quiet_hours: { timezone: string; start: string; end: string } | null };
 type RotationStatus = { component_id:string; shown_member:string|null; candidate_member:string; paused:boolean; count:number; next_in_ms:number|null };
 type Workspace = { workspace_token?: string; software_generation?:number|null; displayed_page?: string|null; updating?:boolean; rotation_epoch?:number; rotations?:RotationStatus[]; mode?:'simulated'|'physical'; display_frame_available?:boolean; display_warning?:string|null; clock_fixed: boolean; refresh: RefreshStatus; last_error: string | null; revision: number; displayed_revision: number; data_revision: number; frame_id: string; clock_now: number; pending: boolean; phase: string; layout: Layout; refresh_settings: RefreshSettings; addresses: string[]; connector_execution: boolean; fixture_data: boolean };
@@ -214,7 +214,7 @@ function active() { return editing && viewingDraft && !saving && !updatingSoftwa
 function component() { return draft.components.find(c => c.id === selected); }
 function editingContents() { return (!!designSession || contentMode) && editing && viewingDraft && !!component(); }
 function element() { return component()?.blocks.find(block => block.id === selectedElement); }
-function elementName(block: Block) { if (block.source.kind === 'qr_code') return 'QR code'; return block.source.kind === 'literal' ? block.source.text.trim().split('\n')[0]?.slice(0, 36) || 'Empty text' : block.source.kind === 'field' ? (designSession?friendlyField(block.source.binding.field_id):block.source.binding.field_id) : block.source.kind === 'icon' ? 'Icon' : 'Time & date'; }
+function elementName(block: Block) { if (block.source.kind === 'qr_code') return 'QR code'; if (block.source.kind === 'analog_clock') return 'Analog clock'; return block.source.kind === 'literal' ? block.source.text.trim().split('\n')[0]?.slice(0, 36) || 'Empty text' : block.source.kind === 'field' ? (designSession?friendlyField(block.source.binding.field_id):block.source.binding.field_id) : block.source.kind === 'icon' ? 'Icon' : 'Time & date'; }
 function name(c: Component): string {
   if (c.label) return c.label;
   const first = c.blocks[0];
@@ -222,6 +222,7 @@ function name(c: Component): string {
   const field = c.blocks.find(b => b.source.kind === 'field');
   if (field?.source.kind === 'field') return `${field.source.binding.field_id} · ${field.source.binding.connection_id}`;
   if (c.blocks.some(b => b.source.kind === 'qr_code')) return 'QR code';
+  if (c.blocks.some(b => b.source.kind === 'analog_clock')) return 'Analog clock';
   if (c.blocks.some(b => b.source.kind === 'clock')) return 'Time & date';
   return 'Untitled text';
 }
@@ -509,7 +510,7 @@ function buildComponentList() {
     for (const block of c.blocks) {
       const item = node('button', `component-item ${selectedElement === block.id ? 'selected' : ''}`);
       item.setAttribute('aria-label', `Select element ${elementName(block)}`); item.dataset.element = block.id;
-      item.append(node('span', 'component-icon', block.source.kind === 'clock' ? '◷' : block.source.kind === 'icon' ? '▧' : block.source.kind === 'field' ? '≋' : 'Aa'));
+      item.append(node('span', 'component-icon', block.source.kind === 'clock' || block.source.kind === 'analog_clock' ? '◷' : block.source.kind === 'icon' ? '▧' : block.source.kind === 'field' ? '≋' : 'Aa'));
       const text = node('span'); text.append(node('span', 'item-name', elementName(block)));
       if (block.rect) text.append(node('small', '', `${block.rect.width} × ${block.rect.height} · ${block.rect.x}, ${block.rect.y}`));
       item.append(text); item.disabled = !active(); item.onclick = () => { selectedElement = block.id; render(); }; list.append(item);
@@ -522,7 +523,7 @@ function buildComponentList() {
   for (const c of visible) {
     const item = node('button', `component-item ${active() && selected === c.id ? 'selected' : ''}`);
     item.setAttribute('aria-label', `Select ${name(c)}`); item.dataset.component = c.id;
-    item.append(node('span', 'component-icon', c.blocks.some(b => b.source.kind === 'clock') ? '◷' : c.blocks.some(b => b.source.kind === 'field') ? '≋' : 'Aa'));
+    item.append(node('span', 'component-icon', c.blocks.some(b => b.source.kind === 'clock' || b.source.kind === 'analog_clock') ? '◷' : c.blocks.some(b => b.source.kind === 'field') ? '≋' : 'Aa'));
     const text = node('span');
     text.append(node('span', 'item-name', name(c)), node('small', '', `${c.rect.width} × ${c.rect.height} · ${c.rect.x}, ${c.rect.y}`));
     item.append(text);
@@ -717,6 +718,17 @@ function action(text: string, title: string, parent: HTMLElement, callback: () =
   parent.append(input);
   return input;
 }
+function duration(secs: number) { return secs % 3600 === 0 ? `${secs / 3600} h` : secs % 60 === 0 ? `${secs / 60} min` : `${secs} s`; }
+/** How often a component's own area may update. Unchanged pixels never cause an update. */
+function updateInterval(c: Component, parent: HTMLElement, updateComponent: (fn: (c: Component) => void) => void) {
+  const fallback = saved.refresh.profile.default_update_secs ?? 0;
+  const presets = [10, 30, 60, 120, 300, 900, 1800, 3600];
+  const options: [string, string][] = [['', fallback ? `Display default (${duration(fallback)})` : 'Display default (as soon as it changes)'], ...presets.map((secs): [string, string] => [String(secs), `At most every ${duration(secs)}`])];
+  if (c.min_update_secs !== undefined && !presets.includes(c.min_update_secs)) options.push([String(c.min_update_secs), `At most every ${duration(c.min_update_secs)}`]);
+  select('Minimum time between updates', c.min_update_secs === undefined ? '' : String(c.min_update_secs), options, parent, value => updateComponent(component => { if (value) component.min_update_secs = Number(value); else delete component.min_update_secs; }));
+  parent.append(node('p', 'render-report', 'This component updates when its content changes, no more often than this. Use a short time for departures or a clock.'));
+}
+
 /** Border and inversion checkboxes shared by the layout inspector and the design session. */
 function appearanceChecks(c: Component, parent: HTMLElement, updateComponent: (fn: (c: Component) => void) => void) {
   const check = (text: string, value: boolean, apply: (component: Component, checked: boolean) => void) => {
@@ -973,6 +985,7 @@ function buildInspector() {
     if(designSession.rotationTarget){
       const refresh=section('Display updates',stylePane);
       select('Update method',c.refresh_hint??'automatic',[['automatic','Automatic (recommended)'],['partial','Partial when possible'],['full','Full screen']],refresh,value=>updateComponent(c=>{c.refresh_hint=value as Component['refresh_hint'];}));
+      updateInterval(c,refresh,updateComponent);
       refresh.append(node('p','render-report','This item and its shared area use the stronger refresh preference. Screen cleanup and display limits always take priority.'));
     }
     if(!element()) panes.get('content')!.append(node('p','property-section subtle','Select an item on the preview or in the strip below to change its content.'));
@@ -1000,6 +1013,7 @@ function buildInspector() {
     }
     const refresh = section('Display updates', stylePane);
     select('Update method', c.refresh_hint ?? 'automatic', [['automatic', 'Automatic (recommended)'], ['partial', 'Partial when possible'], ['full', 'Full screen']], refresh, value => updateComponent(c => { c.refresh_hint = value as Component['refresh_hint']; }));
+    if (!c.rotation) updateInterval(c, refresh, updateComponent);
     refresh.append(node('p', 'render-report', 'This preference applies when this component changes. Screen-wide cleanup and display limits always take priority.'));
     if (saved.mode === 'physical' && !saved.refresh.profile.partial) refresh.append(node('p', 'render-report', 'This display currently uses full refreshes. Your preference is saved for a display that supports partial updates.'));
     if (!c.rotation) {
@@ -1021,7 +1035,7 @@ function buildInspector() {
     if (editingContents() && block.id !== selectedElement) return;
     const updateBlock = (fn: (b: Block) => void, key = '', rebuild = true) => updateComponent(c => fn(c.blocks.find(b => b.id === block.id)!), key, rebuild);
     const card = node('div', 'block-card'); card.dataset.block = block.id; content.append(card);
-    const heading = node('div', 'block-heading'); heading.append(node('strong', '', `${block.source.kind === 'literal' ? 'Text' : block.source.kind === 'field' ? 'Data value' : block.source.kind === 'clock' ? 'Time & date' : block.source.kind === 'qr_code' ? 'QR code' : 'Icon'} ${index + 1}`)); card.append(heading);
+    const heading = node('div', 'block-heading'); heading.append(node('strong', '', `${block.source.kind === 'literal' ? 'Text' : block.source.kind === 'field' ? 'Data value' : block.source.kind === 'clock' ? 'Time & date' : block.source.kind === 'analog_clock' ? 'Analog clock' : block.source.kind === 'qr_code' ? 'QR code' : 'Icon'} ${index + 1}`)); card.append(heading);
     const move = (direction: number) => updateComponent(c => { const i = c.blocks.findIndex(b => b.id === block.id); [c.blocks[i], c.blocks[i + direction]] = [c.blocks[i + direction]!, c.blocks[i]!]; });
     if (c.content_layout !== 'positioned') {
       action('', 'Move block up', heading, () => move(-1), index === 0).append(icon('up'));
@@ -1036,9 +1050,10 @@ function buildInspector() {
     }
     const sourceOptions = node('details', 'content-type'); sourceOptions.append(node('summary', '', 'Change content type')); card.append(sourceOptions);
     const qrDatasets = bindingCatalog().filter(d => d.dataset_id === 'qr' && d.fields.some(f => f.id === 'matrix'));
-    select('Content source', block.source.kind, [['literal', 'Text'], ['field', 'Dataset field'], ['clock', 'Time & date'], ['icon', 'Icon'], ...(qrDatasets.length || block.source.kind === 'qr_code' ? [['qr_code', 'QR code'] as [string,string]] : [])], sourceOptions, kind => updateBlock(b => {
+    select('Content source', block.source.kind, [['literal', 'Text'], ['field', 'Dataset field'], ['clock', 'Time & date'], ['analog_clock', 'Analog clock'], ['icon', 'Icon'], ...(qrDatasets.length || block.source.kind === 'qr_code' ? [['qr_code', 'QR code'] as [string,string]] : [])], sourceOptions, kind => updateBlock(b => {
       if (kind === 'literal') b.source = { kind: 'literal', text: 'Your text' };
       else if (kind === 'clock') b.source = { kind: 'clock', clock: newClock('time') };
+      else if (kind === 'analog_clock') b.source = { kind: 'analog_clock', timezone: 'Europe/Dublin' };
       else if (kind === 'qr_code' && qrDatasets[0]) b.source = { kind: 'qr_code', size: 160, binding: {...newBinding(qrDatasets[0]), field_id: 'matrix'} };
       else if (kind === 'icon') b.source = { kind: 'icon', pack_id: iconPacks[0]?.id ?? 'missing', icon: { kind: 'literal', icon_id: iconPacks[0]?.icons[0] ?? 'unknown' }, size: 48 };
       else if (bindingCatalog()[0]) b.source = { kind: 'field', binding: newBinding(bindingCatalog()[0]!) };
@@ -1052,6 +1067,13 @@ function buildInspector() {
       select('Timezone', clock.timezone, zones.map(zone => [zone, zone]), card, value => updateClock(c => { c.timezone = value; }));
       if (clock.content !== 'date') select('Time format', clock.hour_cycle, [['twenty_four', '24-hour'], ['twelve', '12-hour']], card, value => updateClock(c => { c.hour_cycle = value as ClockSpec['hour_cycle']; }));
       if (clock.content !== 'time') select('Date format', clock.date_format, [['long', 'Tuesday, 10 November 2026'], ['short', '10 Nov 2026'], ['iso', '2026-11-10'], ['weekday', 'Tuesday']], card, value => updateClock(c => { c.date_format = value as ClockSpec['date_format']; }));
+    } else if (block.source.kind === 'analog_clock') {
+      const face = block.source;
+      select('Timezone', face.timezone, zones.map(zone => [zone, zone]), card, value => updateBlock(b => { if (b.source.kind === 'analog_clock') b.source.timezone = value; }));
+      const numeralsLabel = node('label', 'check'); const numerals = node('input'); numerals.type = 'checkbox'; numerals.checked = !!face.numerals;
+      numerals.onchange = () => updateBlock(b => { if (b.source.kind === 'analog_clock') { if (numerals.checked) b.source.numerals = true; else delete b.source.numerals; } });
+      numeralsLabel.append(numerals, document.createTextNode('Show 12, 3, 6 and 9')); card.append(numeralsLabel);
+      card.append(node('p', 'render-report', 'The face fills the largest square that fits this element. Text size sets the numerals.'));
     } else if (block.source.kind === 'qr_code') {
       const qr = block.source;
       select('QR source', qr.binding.connection_id, qrDatasets.map(d => [d.connection_id, d.connection_label ?? d.connection_id]), card,
@@ -1135,10 +1157,10 @@ function changeSettings(update: () => void) {
 function renderSettings(parent: HTMLElement) {
   parent.replaceChildren();
   const panel = section('Refresh & quiet hours', parent);
-  if (saved.mode === 'physical') panel.append(node('p', 'render-report', saved.refresh.profile.partial ? 'Automatic changes wait at least three minutes between updates. Refresh display, startup, and software updates can use the screen as soon as it is ready. A full refresh clears the screen after at most three partial updates.' : 'This display currently uses full refreshes at least three minutes apart. Changes wait in the queue; the screen sleeps between updates.'));
+  if (saved.mode === 'physical') panel.append(node('p', 'render-report', saved.refresh.profile.partial ? `Each component updates its own area when its content changes, no more often than its minimum time between updates (${duration(saved.refresh.profile.default_update_secs ?? 180)} by default, ${duration((saved.refresh.profile.min_partial_interval_ms ?? 10000) / 1000)} at the shortest). Full refreshes stay at least three minutes apart. A full refresh clears the screen once any one area has had ${saved.refresh.profile.max_partials} partial updates.` : 'This display currently uses full refreshes at least three minutes apart. Changes wait in the queue; the screen sleeps between updates.'));
   if (saved.refresh.profile.scheduled_full) {
     const minutes = Math.ceil(Math.max(saved.refresh.profile.min_interval_ms / 1000, Math.min(draftSettings.policy.full_after_secs, saved.refresh.profile.max_full_age_secs)) / 60);
-    panel.append(node('p', 'render-report', `Full cleanup becomes due within ${minutes} minutes, even when content stays unchanged. The partial-update count is shared across components. Component settings cannot disable cleanup; quiet hours can postpone it.`));
+    panel.append(node('p', 'render-report', `Full cleanup becomes due within ${minutes} minutes, even when content stays unchanged. The partial-update count is kept for each component's area. Component settings cannot disable cleanup; quiet hours can postpone it.`));
   }
   const toggle = node('label', 'check');
   const input = node('input'); input.type = 'checkbox'; input.checked = !!draftSettings.quiet_hours;
@@ -1151,12 +1173,12 @@ function renderSettings(parent: HTMLElement) {
   const settings = draftSettings.policy;
   const profile = saved.refresh.profile;
   if (saved.mode === 'physical') policy.append(node('p', 'render-report', 'The values shown include this screen’s enforced limits. You can choose stricter limits.'));
-  policy.append(node('p', 'render-report', `${saved.mode === 'physical' ? 'Display profile limits' : 'Simulator limits'}: at least ${profile.min_interval_ms} ms from completion to the next automatic update, at most ${profile.max_partials} partial updates, ${profile.max_full_age_secs} seconds ${profile.scheduled_full ? 'before full cleanup is due' : 'between full updates when content changes'}, and ${profile.max_partial_area_percent}% partial area.`));
-  for (const [key, title, min, max] of [['min_interval_ms', 'Minimum refresh interval (ms)', 0, 3600000], ['full_after_partials', 'Full refresh after partial updates', 1, 1000], ['full_after_secs', 'Full refresh interval (seconds)', 1, 604800], ['max_partial_area_percent', 'Largest partial area (%)', 1, 100]] as const) {
+  policy.append(node('p', 'render-report', `${saved.mode === 'physical' ? 'Display profile limits' : 'Simulator limits'}: at least ${profile.partial ? profile.min_partial_interval_ms ?? profile.min_interval_ms : profile.min_interval_ms} ms between automatic updates${profile.partial ? ` and ${profile.min_interval_ms} ms between full refreshes` : ''}, at most ${profile.max_partials} partial updates to one area, ${profile.max_full_age_secs} seconds ${profile.scheduled_full ? 'before full cleanup is due' : 'between full updates when content changes'}, and ${profile.max_partial_area_percent}% partial area.`));
+  for (const [key, title, min, max] of [['min_interval_ms', 'Minimum refresh interval (ms)', 0, 3600000], ['full_after_partials', 'Full refresh after partial updates to one area', 1, 1000], ['full_after_secs', 'Full refresh interval (seconds)', 1, 604800], ['max_partial_area_percent', 'Largest partial area (%)', 1, 100]] as const) {
     let floor: number = min, ceiling: number = max;
     if (saved.mode === 'physical') {
       if (!profile.partial && (key === 'full_after_partials' || key === 'max_partial_area_percent')) continue;
-      if (key === 'min_interval_ms') { floor = profile.min_interval_ms; ceiling = Math.max(floor, Math.min(max, profile.max_full_age_secs * 1000)); }
+      if (key === 'min_interval_ms') { floor = profile.partial ? profile.min_partial_interval_ms ?? profile.min_interval_ms : profile.min_interval_ms; ceiling = Math.max(floor, Math.min(max, profile.max_full_age_secs * 1000)); }
       if (key === 'full_after_partials') ceiling = Math.min(max, profile.max_partials);
       if (key === 'full_after_secs') { floor = Math.ceil(profile.min_interval_ms / 1000); ceiling = Math.max(floor, Math.min(max, profile.max_full_age_secs)); }
       if (key === 'max_partial_area_percent') ceiling = Math.min(max, profile.max_partial_area_percent);
@@ -1175,7 +1197,7 @@ function renderSettings(parent: HTMLElement) {
   panel.append(advanced);
   panel.append(node('p', 'render-report', 'Use Save to apply these settings, or Discard to restore them. Refresh display also respects quiet hours.'));
 }
-function addComponent(kind: 'text' | 'data' | 'clock') {
+function addComponent(kind: 'text' | 'data' | 'clock' | 'digital' | 'analog') {
   if (designSession) { addDesignBlock(kind); return; }
   if (editingContents()) { addElement(kind); return; }
   const block = newBlock();
@@ -1183,28 +1205,37 @@ function addComponent(kind: 'text' | 'data' | 'clock') {
   if (kind === 'clock') {
     block.source = { kind: 'clock', clock: newClock('time') }; block.font_size = 40;
     const date = newBlock(); date.source = { kind: 'clock', clock: newClock('date') }; date.font_size = 14; blocks.push(date);
+  } else if (kind === 'digital') {
+    block.source = { kind: 'clock', clock: newClock('time') }; block.font_size = 72; block.align = 'center'; block.overflow = 'clip';
+    const date = newBlock(); date.source = { kind: 'clock', clock: { ...newClock('date'), date_format: 'long' } }; date.font_size = 16; date.align = 'center'; blocks.push(date);
+  } else if (kind === 'analog') {
+    block.source = { kind: 'analog_clock', timezone: 'Europe/Dublin', numerals: true }; block.font_size = 14; block.align = 'center';
   } else if (kind === 'data') {
     if (!bindingCatalog()[0]) { notice('No datasets are available. Start with a text component.'); return; }
     block.source = { kind: 'field', binding: newBinding(bindingCatalog()[0]!) };
   }
-  const c: Component = { id: identifier('component'), rect: { x: 0, y: 0, width: 256, height: 128 }, padding: 12, gap: 8, border: false, blocks };
+  const size = kind === 'digital' ? { width: 320, height: 136 } : kind === 'analog' ? { width: 192, height: 192 } : { width: 256, height: 128 };
+  const c: Component = { id: identifier('component'), rect: { x: 0, y: 0, ...size }, padding: kind === 'analog' ? 8 : 12, gap: 8, border: false, blocks };
+  if (kind === 'digital' || kind === 'analog') { c.label = kind === 'digital' ? 'Digital clock' : 'Analog clock'; c.min_update_secs = 60; c.refresh_hint = 'partial'; }
   for (let y = 16; y + c.rect.height <= draft.display.height; y += 8) {
     for (let x = 16; x + c.rect.width <= draft.display.width; x += 8) {
       c.rect.x = x; c.rect.y = y;
       if (validRect(c.rect, c.id)) { selected = c.id; change(l => { l.components.push(c); }); inspectorTab = 'content'; closePicker(); renderInspector(); return; }
     }
   }
-  notice('No free 256 × 128 area is available. Resize or remove a component to make room.');
+  notice(`No free ${size.width} × ${size.height} area is available. Resize or remove a component to make room.`);
 }
 
-function addElement(kind: 'text' | 'data' | 'clock') {
+function addElement(kind: 'text' | 'data' | 'clock' | 'digital' | 'analog') {
   const current = component(); if (!current || current.content_layout !== 'positioned' || !active()) return;
   if (current.blocks.length >= 32) { notice('Each component can contain at most 32 elements.'); return; }
   const block = newBlock();
   if (kind === 'data') { if (!bindingCatalog()[0]) return; block.source = { kind: 'field', binding: newBinding(bindingCatalog()[0]!) }; }
   if (kind === 'clock') block.source = { kind: 'clock', clock: newClock('date_time') };
+  if (kind === 'digital') { block.source = { kind: 'clock', clock: newClock('time') }; block.font_size = 48; }
+  if (kind === 'analog') { block.source = { kind: 'analog_clock', timezone: 'Europe/Dublin', numerals: true }; block.align = 'center'; }
   const candidate = clone(current); candidate.blocks.push(block);
-  const rect = freeElementRect(candidate, block.id, kind === 'clock' ? 60 : 30);
+  const rect = freeElementRect(candidate, block.id, kind === 'analog' ? 120 : kind === 'digital' ? 64 : kind === 'clock' ? 60 : 30);
   if (!rect) { notice('No free element-sized area is available. Resize or move an existing element to make room.'); return; }
   block.rect = rect;
   if (!validElements(candidate)) { notice('Leave enough content space for every element and the data status strip.', true); return; }
@@ -1321,6 +1352,7 @@ button('save').onclick = () => { void save(); };
 button('view-current').onclick = () => { if (drag) endDrag(); viewingDraft = false; render(); };
 button('view-draft').onclick = () => { viewingDraft = true; render(); };
 button('undo').onclick = () => history('undo'); button('redo').onclick = () => history('redo');
+button('add-digital-clock').onclick = () => addComponent('digital'); button('add-analog-clock').onclick = () => addComponent('analog');
 button('add-text').onclick = () => addComponent('text'); button('add-data').onclick = () => addComponent('data'); button('add-clock').onclick = () => addComponent('clock');
 button('display-settings').onclick = () => { if (!saved || !connected || saving) return; if (currentPage === 'sources' && (connectionBusy || connectionDirty())) { connectionNotice('Save or discard your form before leaving data sources.'); return; } showPage('device'); };
 button('device-undo').onclick = () => history('undo');
@@ -2194,11 +2226,13 @@ async function closeDesigner() {
   const previous=designSession.previous; clearDesignerChrome(); restoreEditor(previous);
 }
 function focusDesignContent() { [...$('inspector-body').querySelectorAll<HTMLElement>('textarea,input:not([type=checkbox]),select')].find(control=>control.getClientRects().length>0&&!control.closest('details:not([open])'))?.focus({preventScroll:true}); }
-function addDesignBlock(kind: 'text'|'data'|'clock') {
+function addDesignBlock(kind: 'text'|'data'|'clock'|'digital'|'analog') {
   const session=designSession; const c=component(); if (!session||!c||c.blocks.length>=32) return;
   if (c.content_layout==='positioned') { addElement(kind); focusDesignContent(); return; }
   const block=newBlock();
   if (kind==='clock') block.source={kind:'clock',clock:newClock('date_time')};
+  if (kind==='digital') { block.source={kind:'clock',clock:newClock('time')}; block.font_size=48; }
+  if (kind==='analog') { block.source={kind:'analog_clock',timezone:'Europe/Dublin',numerals:true}; block.align='center'; }
   if (kind==='data') { const dataset=bindingCatalog()[0]; if (!dataset) { notice('No information fields are available yet. Set up a source in Data sources, or add text and time first.'); return; } block.source={kind:'field',binding:newBinding(dataset)}; }
   selectedElement=block.id;
   change(layout=>{session.automatic=true;layout.components[0]!.blocks.push(block);}); closePicker(); focusDesignContent();

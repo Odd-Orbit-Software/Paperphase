@@ -207,6 +207,10 @@ impl Renderer {
                         }
                     }),
                     TextSource::Clock { clock } => clock.format(now).map_err(Into::into),
+                    TextSource::AnalogClock { timezone, .. } => {
+                        let (hour, minute) = paperphase_core::local_hour_minute(timezone, now)?;
+                        Ok(format!("{hour:02}:{minute:02}"))
+                    }
                 })
                 .collect::<Result<_>>()?;
             self.draw_component(&mut frame, component, &values, &mut report);
@@ -300,7 +304,9 @@ impl Renderer {
                     ..body
                 }
             };
-            let metrics = if let TextSource::QrCode { size, .. } = &block.source {
+            let metrics = if let TextSource::AnalogClock { numerals, .. } = &block.source {
+                self.analog_clock(frame, value, *numerals, block, clip)
+            } else if let TextSource::QrCode { size, .. } = &block.source {
                 draw_qr(frame, value, u32::from(*size), block.align, clip, report)
             } else if let TextSource::Icon { pack_id, size, .. } = &block.source {
                 let size32 = u32::from(*size);
@@ -393,6 +399,127 @@ impl Renderer {
         if component.inverted {
             frame.invert(component.rect);
         }
+    }
+
+    /// A round face with hour marks and hands. `value` is the local "HH:MM".
+    fn analog_clock(
+        &mut self,
+        frame: &mut Frame,
+        value: &str,
+        numerals: bool,
+        style: &TextBlock,
+        clip: Rect,
+    ) -> TextMetrics {
+        let diameter = clip.width.min(clip.height);
+        let metrics = TextMetrics {
+            minimum_width: diameter,
+            width: diameter,
+            flow_height: diameter,
+            visible_height: diameter,
+            overflow: false,
+            fallback: false,
+        };
+        let Some((hour, minute)) = value
+            .split_once(':')
+            .and_then(|(h, m)| Some((h.parse::<u32>().ok()?, m.parse::<u32>().ok()?)))
+        else {
+            return metrics;
+        };
+        if diameter < 16 {
+            return metrics;
+        }
+        let offset = clip.width - diameter;
+        let left = clip.x
+            + match style.align {
+                Align::Left => 0,
+                Align::Center => offset / 2,
+                Align::Right => offset,
+            };
+        let face = Rect {
+            x: left,
+            y: clip.y,
+            width: diameter,
+            height: diameter,
+        };
+        let radius = diameter as f32 / 2.0;
+        let (cx, cy) = (face.x as f32 + radius, face.y as f32 + radius);
+        let rim = (diameter as f32 / 40.0).max(2.0);
+        // Rim.
+        for y in face.y..face.y + diameter {
+            for x in face.x..face.x + diameter {
+                let d = ((x as f32 + 0.5 - cx).powi(2) + (y as f32 + 0.5 - cy).powi(2)).sqrt();
+                if d <= radius && d >= radius - rim {
+                    frame.ink(i64::from(x), i64::from(y), face);
+                }
+            }
+        }
+        let point = |fraction: f32, length: f32| {
+            let angle = fraction * std::f32::consts::TAU;
+            (cx + length * angle.sin(), cy - length * angle.cos())
+        };
+        // Hour marks: longer and thicker at 12, 3, 6 and 9.
+        for mark in 0..12 {
+            let quarter = mark % 3 == 0;
+            if numerals && quarter {
+                continue;
+            }
+            let inner = radius - rim - radius * if quarter { 0.16 } else { 0.09 };
+            let width = if quarter { rim * 1.6 } else { rim };
+            let fraction = mark as f32 / 12.0;
+            line(
+                frame,
+                point(fraction, inner),
+                point(fraction, radius - rim),
+                width,
+                face,
+            );
+        }
+        if numerals {
+            for (label, fraction) in [("12", 0.0), ("3", 0.25), ("6", 0.5), ("9", 0.75)] {
+                let (x, y) = point(fraction, radius * 0.74);
+                let size = u32::from(style.font_size);
+                let width = size * 2;
+                let rect = Rect {
+                    x: (x - width as f32 / 2.0).max(face.x as f32) as u32,
+                    y: (y - size as f32 * 0.6).max(face.y as f32) as u32,
+                    width: width.min(diameter),
+                    height: (size + size / 3).min(diameter),
+                };
+                let numeral = TextBlock {
+                    id: "clock-numeral".into(),
+                    source: TextSource::Literal {
+                        text: String::new(),
+                    },
+                    font_size: style.font_size,
+                    font_weight: style.font_weight,
+                    align: Align::Center,
+                    overflow: Overflow::Clip,
+                    rect: None,
+                };
+                self.text(frame, label, &numeral, rect);
+            }
+        }
+        // Hands. The hour hand advances with the minutes.
+        let hour_fraction = ((hour % 12) as f32 + minute as f32 / 60.0) / 12.0;
+        let minute_fraction = minute as f32 / 60.0;
+        // With numerals, keep the hands inside the numeral ring.
+        let (hour_length, minute_length) = if numerals { (0.42, 0.6) } else { (0.5, 0.78) };
+        line(
+            frame,
+            (cx, cy),
+            point(hour_fraction, radius * hour_length),
+            rim * 2.2,
+            face,
+        );
+        line(
+            frame,
+            (cx, cy),
+            point(minute_fraction, radius * minute_length),
+            rim * 1.4,
+            face,
+        );
+        line(frame, (cx, cy), (cx, cy), rim * 3.0, face);
+        metrics
     }
 
     /// Preserve flow advance while also reporting a box covering visible glyphs.
@@ -662,4 +789,27 @@ fn resolve(
         value.to_string()
     };
     format!("{}{value}{}", binding.prefix, binding.suffix)
+}
+
+/// Ink every pixel whose centre lies within `width / 2` of the segment.
+fn line(frame: &mut Frame, from: (f32, f32), to: (f32, f32), width: f32, clip: Rect) {
+    let half = width / 2.0;
+    let (min_x, max_x) = (from.0.min(to.0) - half, from.0.max(to.0) + half);
+    let (min_y, max_y) = (from.1.min(to.1) - half, from.1.max(to.1) + half);
+    let (dx, dy) = (to.0 - from.0, to.1 - from.1);
+    let length = dx * dx + dy * dy;
+    for y in min_y.floor().max(0.0) as i64..=max_y.ceil() as i64 {
+        for x in min_x.floor().max(0.0) as i64..=max_x.ceil() as i64 {
+            let (px, py) = (x as f32 + 0.5, y as f32 + 0.5);
+            let t = if length == 0.0 {
+                0.0
+            } else {
+                (((px - from.0) * dx + (py - from.1) * dy) / length).clamp(0.0, 1.0)
+            };
+            let (nx, ny) = (from.0 + t * dx - px, from.1 + t * dy - py);
+            if nx * nx + ny * ny <= half * half {
+                frame.ink(x, y, clip);
+            }
+        }
+    }
 }

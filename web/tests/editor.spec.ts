@@ -482,8 +482,8 @@ test('refresh requests and maintenance settings persist while host policy contro
   await page.getByRole('button', { name: 'Edit layout' }).click();
   await page.getByRole('button', { name: 'Device', exact: true }).click();
   await page.locator('#device-settings-body details summary').click();
-  await page.getByLabel('Full refresh after partial updates', { exact: true }).fill('1');
-  await page.getByLabel('Full refresh after partial updates', { exact: true }).press('Tab');
+  await page.getByLabel('Full refresh after partial updates to one area', { exact: true }).fill('1');
+  await page.getByLabel('Full refresh after partial updates to one area', { exact: true }).press('Tab');
   await page.getByLabel('Minimum refresh interval (ms)', { exact: true }).fill('1000');
   await page.getByLabel('Minimum refresh interval (ms)', { exact: true }).press('Tab');
   await selectComponent(page, 'header');
@@ -513,7 +513,7 @@ test('refresh requests and maintenance settings persist while host policy contro
   await page.getByRole('button', { name: 'Edit layout' }).click();
   await page.getByRole('button', { name: 'Device', exact: true }).click();
   await page.locator('#device-settings-body details summary').click();
-  await expect(page.getByLabel('Full refresh after partial updates', { exact: true })).toHaveValue('1');
+  await expect(page.getByLabel('Full refresh after partial updates to one area', { exact: true })).toHaveValue('1');
   await expect(page.getByLabel('Minimum refresh interval (ms)', { exact: true })).toHaveValue('1000');
   if (process.env.CAPTURE_SCREENSHOTS === '1') await page.screenshot({ path: '../docs/design/images/refresh-policy.png' });
   await page.getByRole('button', { name: 'Discard', exact: true }).click();
@@ -584,6 +584,31 @@ test('whole-display inversion uses a full refresh and keeps inverted components 
   state = await waitIdle();
   expect(state.layout).not.toHaveProperty('inverted');
   expect(await (await request.get('/api/display.png')).body()).toEqual(upright);
+});
+
+test('clocks can be added and a component can update more often than the display default', async ({ page, request }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Edit layout' }).click();
+  await insertComponent(page, 'Analog clock');
+  await properties(page, 'Style');
+  const interval = page.getByLabel('Minimum time between updates', { exact: true });
+  if (!await interval.isVisible()) await page.locator('#inspector-pane-style details summary').first().click();
+  await expect(interval).toHaveValue('60');
+  await interval.selectOption('10');
+  await insertComponent(page, 'Digital clock');
+  await page.getByRole('button', { name: 'Save to display' }).click();
+  await expect(page.getByRole('button', { name: 'Edit layout' })).toBeVisible();
+  await expect.poll(async () => (await (await request.get('/api/state')).json()).phase).toBe('idle');
+  const state = await (await request.get('/api/state')).json();
+  const analog = state.layout.components.find((c: { label?: string }) => c.label === 'Analog clock');
+  const digital = state.layout.components.find((c: { label?: string }) => c.label === 'Digital clock');
+  expect(analog.min_update_secs).toBe(10);
+  expect(analog.blocks[0].source).toEqual({ kind: 'analog_clock', timezone: 'Europe/Dublin', numerals: true });
+  expect(digital.min_update_secs).toBe(60);
+  expect(digital.blocks[0].source.kind).toBe('clock');
+  const text = await (await request.get('/api/display-text')).json();
+  expect(text.text).toMatch(/\d{2}:\d{2}/);
+  if (process.env.CAPTURE_SCREENSHOTS === '1') await page.screenshot({ path: '../docs/design/images/clock-components.png' });
 });
 
 test('refresh status distinguishes failure backoff from an active recovery operation', async ({ page, request }) => {

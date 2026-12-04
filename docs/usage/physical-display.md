@@ -100,8 +100,13 @@ These short gaps are a qualification workload, not an approved production cadenc
 ## Opt-in partial updates on the confirmed panel
 
 Use `--display waveshare-v2-partial` instead of `--display waveshare-v2` to allow
-small aligned changes to update part of the screen. Automatic updates run at least
-three minutes apart, with at most three partials before full maintenance. Large
+small aligned changes to update part of the screen. Each component updates its own
+area when its content changes, no more often than its **Minimum time between
+updates** (3 minutes by default, 10 seconds at the shortest). Full refreshes stay at
+least three minutes apart. A full refresh follows once any one component's area has
+had 10 partial updates. Watch fast-updating areas, such as a Luas board or a clock,
+for traces of old content that a full refresh does not clear. If you see them, lower
+**Full refresh after partial updates to one area** in Device settings. Large
 changes (over 40% of the screen), startup and failure recovery use full refresh.
 The hard maintenance age is 30 minutes, including unchanged content. The screen sleeps
 and releases HAT power after every full or partial operation. Device settings

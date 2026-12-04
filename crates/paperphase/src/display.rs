@@ -14,7 +14,15 @@ pub(crate) struct Profile {
     pub partial: bool,
     pub align_x: u32,
     pub align_y: u32,
+    /// Spacing for full refreshes. Partial-capable profiles measure it from the
+    /// previous full refresh, others from any operation.
     pub min_interval_ms: u64,
+    /// Spacing for partial updates, measured from any operation.
+    pub min_partial_interval_ms: u64,
+    /// Per-component update interval when a component sets none. Zero updates
+    /// as soon as the profile spacing allows.
+    pub default_update_secs: u32,
+    /// Partial updates any one component may receive before a full refresh.
     pub max_partials: u32,
     pub max_full_age_secs: u64,
     pub max_partial_area_percent: u32,
@@ -30,6 +38,8 @@ impl Default for Profile {
             align_x: 8,
             align_y: 1,
             min_interval_ms: 250,
+            min_partial_interval_ms: 250,
+            default_update_secs: 0,
             max_partials: 20,
             max_full_age_secs: 7200,
             max_partial_area_percent: 60,
@@ -65,6 +75,9 @@ pub(crate) struct Plan {
     pub reason: Reason,
     pub region: Rect,
     pub dirty: Option<Rect>,
+    /// Components whose pixels this operation changes.
+    #[serde(skip)]
+    pub areas: Vec<String>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -77,7 +90,10 @@ pub(crate) struct Operation {
 pub(crate) struct Controller {
     pub profile: Profile,
     pub baseline_known: bool,
+    /// The highest partial count of any one component since the last full refresh.
     pub partials: u32,
+    /// Partial updates per component since the last full refresh.
+    pub area_partials: std::collections::BTreeMap<String, u32>,
     pub last_full: Instant,
     pub last_completed: Option<Instant>,
     pub retry_at: Option<Instant>,
@@ -97,6 +113,7 @@ impl Controller {
             profile: Profile::default(),
             baseline_known: true,
             partials: 0,
+            area_partials: Default::default(),
             last_full: Instant::now(),
             last_completed: None,
             retry_at: None,
@@ -109,7 +126,7 @@ impl Controller {
         }
     }
 
-    pub fn ready_at(&self, policy: &RefreshPolicy, now: Instant) -> Instant {
+    pub fn ready_at(&self, policy: &RefreshPolicy, now: Instant, mode: Mode) -> Instant {
         if self.expedite_pending && self.profile.partial {
             return self.retry_at.unwrap_or(now).max(now);
         }
@@ -121,10 +138,22 @@ impl Controller {
         } else {
             policy.min_interval_ms
         };
-        let spacing = Duration::from_millis(requested.max(self.profile.min_interval_ms));
-        self.last_completed
-            .map_or(now, |last| last + spacing)
-            .max(self.retry_at.unwrap_or(now))
+        let retry = self.retry_at.unwrap_or(now);
+        let Some(last) = self.last_completed else {
+            return now.max(retry);
+        };
+        let ready = if !self.profile.partial {
+            last + Duration::from_millis(requested.max(self.profile.min_interval_ms))
+        } else {
+            let after_any =
+                last + Duration::from_millis(requested.max(self.profile.min_partial_interval_ms));
+            match mode {
+                Mode::Partial => after_any,
+                Mode::Full => after_any
+                    .max(self.last_full + Duration::from_millis(self.profile.min_interval_ms)),
+            }
+        };
+        ready.max(retry)
     }
 
     /// A physical health deadline is independent of incoming content changes.
@@ -243,16 +272,26 @@ impl Controller {
             reason: reason.unwrap_or(Reason::ChangedArea),
             region: if reason.is_some() { full } else { aligned },
             dirty,
+            areas: new
+                .components
+                .iter()
+                .filter(|c| changed_inside(previous, desired, c.rect, dirty_region))
+                .map(|c| c.id.clone())
+                .collect(),
         }))
     }
 
     pub fn complete(&mut self, operation: Operation, now: Instant) {
         if operation.plan.mode == Mode::Full {
-            self.partials = 0;
+            self.area_partials.clear();
             self.last_full = now;
         } else {
-            self.partials = self.partials.saturating_add(1);
+            for area in &operation.plan.areas {
+                let count = self.area_partials.entry(area.clone()).or_default();
+                *count = count.saturating_add(1);
+            }
         }
+        self.partials = self.area_partials.values().copied().max().unwrap_or(0);
         self.baseline_known = true;
         self.last_completed = Some(now);
         self.retry_at = None;
@@ -272,7 +311,7 @@ impl Controller {
     }
 }
 
-fn changed_inside(previous: &Frame, desired: &Frame, rect: Rect, dirty: Rect) -> bool {
+pub(crate) fn changed_inside(previous: &Frame, desired: &Frame, rect: Rect, dirty: Rect) -> bool {
     if !rect.intersects(dirty) {
         return false;
     }
@@ -381,6 +420,7 @@ mod tests {
                         reason: Reason::ChangedArea,
                         region: layout.components[0].rect,
                         dirty: None,
+                        areas: vec![layout.components[0].id.clone()],
                     },
                 },
                 now + Duration::from_secs(second),
@@ -393,14 +433,111 @@ mod tests {
             .unwrap();
         assert_eq!(plan.reason, Reason::PartialLimit);
         assert_eq!(plan.mode, Mode::Full);
+        // Full spacing runs from the previous full refresh.
         assert_eq!(
-            controller.ready_at(&policy, due),
-            due + Duration::from_secs(180)
+            controller.ready_at(&policy, due, Mode::Full),
+            now + Duration::from_secs(180)
         );
         controller.failed(due);
         assert_eq!(
-            controller.ready_at(&policy, due),
-            due + Duration::from_secs(180)
+            controller.ready_at(&policy, due, Mode::Full),
+            now + Duration::from_secs(180)
+        );
+    }
+
+    fn two_areas() -> Layout {
+        let mut layout = scene("A");
+        let mut second = layout.components[0].clone();
+        second.id = "b".into();
+        second.rect.x = 136;
+        second.rect.width = 112;
+        layout.components.push(second);
+        layout
+    }
+
+    fn set_text(layout: &mut Layout, index: usize, text: &str) {
+        layout.components[index].blocks[0].source =
+            paperphase_core::TextSource::Literal { text: text.into() };
+    }
+
+    #[test]
+    fn partial_counts_are_per_area_and_one_full_area_forces_a_full_refresh() {
+        let mut controller = Controller::new();
+        controller.profile.scheduled_full = true;
+        controller.profile.max_partial_area_percent = 100;
+        controller.profile.max_full_age_secs = 3600;
+        let policy = RefreshPolicy {
+            full_after_partials: 3,
+            max_partial_area_percent: 100,
+            ..RefreshPolicy::default()
+        };
+        let now = Instant::now();
+        controller.last_full = now;
+        let mut shown = two_areas();
+        let mut pixels = frame(&shown);
+        // Area "a" changes three times; area "b" once.
+        for (step, (index, text)) in [(0, "A1"), (1, "B1"), (0, "A2"), (0, "A3")]
+            .into_iter()
+            .enumerate()
+        {
+            let mut next = shown.clone();
+            set_text(&mut next, index, text);
+            let desired = frame(&next);
+            let at = now + Duration::from_secs(step as u64 + 1);
+            let plan = controller
+                .plan(&pixels, &desired, &shown, &next, &policy, at)
+                .unwrap()
+                .unwrap();
+            assert_eq!(plan.mode, Mode::Partial, "step {step}");
+            assert_eq!(plan.areas, vec![next.components[index].id.clone()]);
+            controller.complete(Operation { plan, revision: 1 }, at);
+            shown = next;
+            pixels = desired;
+        }
+        assert_eq!(controller.area_partials["a"], 3);
+        assert_eq!(controller.area_partials["b"], 1);
+        assert_eq!(controller.partials, 3);
+        // Area "a" reached the limit, so even a change to "b" becomes full.
+        let mut next = shown.clone();
+        set_text(&mut next, 1, "B2");
+        let at = now + Duration::from_secs(10);
+        let plan = controller
+            .plan(&pixels, &frame(&next), &shown, &next, &policy, at)
+            .unwrap()
+            .unwrap();
+        assert_eq!((plan.mode, plan.reason), (Mode::Full, Reason::PartialLimit));
+        controller.complete(Operation { plan, revision: 2 }, at);
+        assert!(controller.area_partials.is_empty());
+        assert_eq!(controller.partials, 0);
+    }
+
+    #[test]
+    fn partials_follow_the_short_spacing_and_full_refreshes_the_long_one() {
+        let mut controller = Controller::new();
+        controller.profile.min_interval_ms = 180_000;
+        controller.profile.min_partial_interval_ms = 10_000;
+        let policy = RefreshPolicy {
+            min_interval_ms: 0,
+            ..RefreshPolicy::default()
+        };
+        let now = Instant::now();
+        // Startup has no previous operation and does not wait.
+        assert_eq!(controller.ready_at(&policy, now, Mode::Full), now);
+        controller.last_full = now;
+        controller.last_completed = Some(now + Duration::from_secs(60));
+        assert_eq!(
+            controller.ready_at(&policy, now, Mode::Partial),
+            now + Duration::from_secs(70)
+        );
+        assert_eq!(
+            controller.ready_at(&policy, now, Mode::Full),
+            now + Duration::from_secs(180)
+        );
+        // A full-only profile spaces every operation by the full interval.
+        controller.profile.partial = false;
+        assert_eq!(
+            controller.ready_at(&policy, now, Mode::Partial),
+            now + Duration::from_secs(240)
         );
     }
 
@@ -763,14 +900,14 @@ mod tests {
         };
         controller.last_completed = Some(now);
         assert_eq!(
-            controller.ready_at(&policy, now),
+            controller.ready_at(&policy, now, Mode::Partial),
             now + Duration::from_millis(250)
         );
         for failure in 0..8 {
             controller.failed(now);
             assert!(!controller.baseline_known);
             assert_eq!(
-                controller.ready_at(&policy, now),
+                controller.ready_at(&policy, now, Mode::Full),
                 now + Duration::from_secs(1 << failure.min(5))
             );
         }

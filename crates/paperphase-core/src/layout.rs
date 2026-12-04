@@ -101,6 +101,10 @@ pub struct Component {
     pub content_layout: ContentLayout,
     #[serde(default)]
     pub refresh_hint: RefreshHint,
+    /// Minimum seconds between partial updates of this component's pixels.
+    /// Absent means the display profile's default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min_update_secs: Option<u32>,
     pub blocks: Vec<TextBlock>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rotation: Option<Rotation>,
@@ -203,6 +207,12 @@ pub enum TextSource {
     Clock {
         clock: ClockSpec,
     },
+    /// A round clock face with hour and minute hands, drawn by the renderer.
+    AnalogClock {
+        timezone: String,
+        #[serde(default)]
+        numerals: bool,
+    },
     Icon {
         pack_id: String,
         icon: IconReference,
@@ -276,6 +286,9 @@ pub struct Binding {
     pub suffix: String,
 }
 
+/// The shortest per-component update interval the editor and host accept.
+pub const MIN_UPDATE_SECS: u32 = 10;
+
 impl Component {
     pub fn content_bounds(&self) -> Rect {
         let padding = 2 * u32::from(self.padding);
@@ -344,6 +357,13 @@ impl Layout {
                 "minimum component size is 32 × 32",
             )?;
             require(
+                component
+                    .min_update_secs
+                    .is_none_or(|secs| (MIN_UPDATE_SECS..=86_400).contains(&secs)),
+                format!("{path}.min_update_secs"),
+                "update interval must be 10–86400 seconds",
+            )?;
+            require(
                 rect.right() <= u64::from(self.display.width)
                     && rect.bottom() <= u64::from(self.display.height),
                 format!("{path}.rect"),
@@ -369,6 +389,7 @@ impl Layout {
                         && component.gap == 0
                         && !component.border
                         && !component.inverted
+                        && component.min_update_secs.is_none()
                         && component.content_layout == ContentLayout::Flow,
                     &path,
                     "a rotating area uses its members' content and appearance",
@@ -499,6 +520,12 @@ impl Layout {
                         error.path = format!("{path}.source.clock.{}", error.path);
                         error
                     })?,
+                    TextSource::AnalogClock { timezone, .. } => {
+                        crate::clock::validate_timezone(timezone).map_err(|mut error| {
+                            error.path = format!("{path}.source.{}", error.path);
+                            error
+                        })?
+                    }
                     TextSource::Literal { text } => {
                         require(
                             text.len() <= 4096,

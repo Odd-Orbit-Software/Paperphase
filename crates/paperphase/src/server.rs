@@ -73,6 +73,10 @@ struct Workspace {
     rotations: rotation::Runtime,
     maintenance: Option<String>,
     maintenance_ack: Option<String>,
+    /// When each component's pixels were last sent to the panel.
+    component_sent: std::collections::HashMap<String, tokio::time::Instant>,
+    /// The rotating-area items whose pixels the panel shows.
+    shown_selection: std::collections::BTreeMap<String, String>,
 }
 
 struct App {
@@ -783,7 +787,7 @@ async fn state(State(app): State<Shared>, headers: header::HeaderMap) -> Json<se
         "refresh": {"profile": ws.controller.profile, "active": ws.controller.active,
             "last_completed": ws.controller.completed, "partial_count": ws.controller.partials,
             "baseline_known": ws.controller.baseline_known, "failures": ws.controller.failures,
-            "wait_ms": ws.controller.ready_at(&ws.saved.refresh_settings.policy, tokio::time::Instant::now()).saturating_duration_since(tokio::time::Instant::now()).as_millis()},
+            "wait_ms": ws.controller.ready_at(&ws.saved.refresh_settings.policy, tokio::time::Instant::now(), crate::display::Mode::Partial).saturating_duration_since(tokio::time::Instant::now()).as_millis()},
         "data_revision": app.data_epoch.load(Ordering::SeqCst),
         "mode": if app.driver.is_physical(){"physical"}else{"simulated"}, "display_frame_available":ws.display_frame_available,"display_warning":ws.display_warning, "addresses": app.addresses, "fixture_data": !app.snapshots.snapshots.is_empty(), "connector_execution": app.executors.is_some(),
     });

@@ -16,7 +16,10 @@ use std::{
 };
 
 const WORKER: &str = include_str!("waveshare_v2.py");
+/// Full refresh spacing, and the restart recovery floor.
 const INTERVAL: u64 = 180;
+/// Partial-profile spacing after any operation.
+const PARTIAL_INTERVAL: u64 = 10;
 const WATCHDOG: u64 = 80;
 #[derive(Clone, Copy, Debug, Default, ValueEnum)]
 pub(crate) enum Kind {
@@ -56,17 +59,17 @@ struct Journal {
     completed: Option<Completed>,
 }
 impl Journal {
-    fn earliest_start(&self, expedited: bool) -> u64 {
+    fn earliest_start(&self, expedited: bool, spacing: u64) -> u64 {
         // not_before is a hard recovery deadline, including any deadline left
         // by an older host. Successful qualified transfers clear it. Ordinary
-        // work still observes the interval recorded by the completion receipt.
+        // work still observes the spacing after the completion receipt.
         if expedited {
             return self.not_before;
         }
         let routine = self
             .completed
             .as_ref()
-            .map_or(0, |receipt| receipt.completed_at.saturating_add(INTERVAL));
+            .map_or(0, |receipt| receipt.completed_at.saturating_add(spacing));
         self.not_before.max(routine)
     }
 }
@@ -239,7 +242,13 @@ impl Driver {
                 align_x: 8,
                 align_y: 1,
                 min_interval_ms: INTERVAL * 1000,
-                max_partials: if physical.partial { 3 } else { 0 },
+                min_partial_interval_ms: if physical.partial {
+                    PARTIAL_INTERVAL * 1000
+                } else {
+                    INTERVAL * 1000
+                },
+                default_update_secs: if physical.partial { INTERVAL as u32 } else { 0 },
+                max_partials: if physical.partial { 10 } else { 0 },
                 max_full_age_secs: if physical.partial { 1800 } else { 7200 },
                 max_partial_area_percent: if physical.partial { 40 } else { 0 },
                 min_retry_ms: INTERVAL * 1000,
@@ -282,7 +291,7 @@ impl Driver {
                 .map_or(Duration::from_secs(INTERVAL), |journal| {
                     Duration::from_secs(
                         journal
-                            .earliest_start(expedited && physical.partial)
+                            .earliest_start(expedited && physical.partial, INTERVAL)
                             .saturating_sub(unix_now()),
                     )
                 })
@@ -316,8 +325,16 @@ impl Driver {
             .journal
             .lock()
             .map_err(|_| anyhow::anyhow!("display journal lock poisoned"))?;
+        // The controller spaces full refreshes from the previous full refresh.
+        // The journal enforces the shorter floor after any operation, and
+        // restart recovery keeps the full interval.
+        let spacing = if physical.partial {
+            PARTIAL_INTERVAL
+        } else {
+            INTERVAL
+        };
         ensure!(
-            unix_now() >= journal.earliest_start(expedited && physical.partial),
+            unix_now() >= journal.earliest_start(expedited && physical.partial, spacing),
             "physical refresh interval has not elapsed"
         );
         // Commit a conservative restart deadline BEFORE energising the panel.
@@ -557,6 +574,7 @@ mod tests {
                     height: 480,
                 },
                 dirty: None,
+                areas: vec![],
             },
         }
     }
@@ -691,8 +709,8 @@ print(json.dumps({'ok':True,'sleep_completed':True,'power_released':True,'mode':
             .unwrap();
         let physical = driver.physical.as_ref().unwrap();
         let persisted: Journal = crate::simulator::read_json(&physical.file).unwrap();
-        assert_eq!(persisted.earliest_start(true), 0);
-        assert!(persisted.earliest_start(false) >= unix_now() + 178);
+        assert_eq!(persisted.earliest_start(true, INTERVAL), 0);
+        assert!(persisted.earliest_start(false, INTERVAL) >= unix_now() + 178);
         assert!(
             driver
                 .execute(&frame, &scene, &operation(), false, "sample displayed text")
@@ -805,7 +823,7 @@ print(json.dumps({'ok':True,'sleep_completed':True,'power_released':True,'mode':
         assert_eq!(plan.reason, Reason::UnknownBaseline);
         controller.failed(now);
         assert!(
-            controller.ready_at(&paperphase_core::RefreshPolicy::default(), now)
+            controller.ready_at(&paperphase_core::RefreshPolicy::default(), now, Mode::Full)
                 >= now + Duration::from_secs(180)
         );
         assert!(!controller.profile.partial);
@@ -868,9 +886,25 @@ print(json.dumps({'ok':True,'sleep_completed':True,'power_released':True,'mode':
         assert!(driver.restart_wait(false) >= Duration::from_secs(178));
         let profile = driver.profile();
         assert!(profile.partial);
-        assert_eq!(profile.max_partials, 3);
+        assert_eq!(profile.max_partials, 10);
         assert_eq!(profile.max_partial_area_percent, 40);
         assert_eq!(profile.min_interval_ms, 180000);
+        assert_eq!(profile.min_partial_interval_ms, 10000);
+        assert_eq!(profile.default_update_secs, 180);
+        // Ordinary partial work needs only the short floor after a completed
+        // operation; restart recovery keeps the full interval.
+        let journal = Journal {
+            schema_version: 1,
+            not_before: 0,
+            completed: Some(Completed {
+                revision: 1,
+                layout: layout.clone(),
+                bits: String::new(),
+                completed_at: 1000,
+            }),
+        };
+        assert_eq!(journal.earliest_start(false, PARTIAL_INTERVAL), 1010);
+        assert_eq!(journal.earliest_start(false, INTERVAL), 1180);
     }
 
     #[test]

@@ -72,6 +72,22 @@ impl Frame {
         }
     }
 
+    /// Copy the pixels inside `rect` from `source`, which must have the same size.
+    pub fn copy_rect_from(&mut self, source: &Frame, rect: Rect) -> Result<()> {
+        ensure!(
+            self.width == source.width && self.height == source.height,
+            "cannot copy between different display dimensions"
+        );
+        for y in rect.y..(rect.bottom().min(u64::from(self.height)) as u32) {
+            for x in rect.x..(rect.right().min(u64::from(self.width)) as u32) {
+                let index = y as usize * self.stride + x as usize / 8;
+                let mask = 0x80 >> (x % 8);
+                self.bits[index] = (self.bits[index] & !mask) | (source.bits[index] & mask);
+            }
+        }
+        Ok(())
+    }
+
     /// Flip every pixel inside `rect`, clipped to the frame, a byte at a time.
     pub(crate) fn invert(&mut self, rect: Rect) {
         let left = rect.x.min(self.width);

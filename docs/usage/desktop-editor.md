@@ -40,7 +40,9 @@ to other users who can reach that port.
    white on black, which makes it stand out. Use it for one or two components:
    large black areas can ghost more on e-paper. Some phones cannot scan an
    inverted QR code. A rotating area cannot be inverted, but each of its items
-   can. To invert the whole screen, open **Display & pages** above the canvas
+   can. **Minimum time between updates** sets how often a component's own area
+   may update when its content changes. Choose 10 seconds for departures or a
+   clock; other components keep the display default. To invert the whole screen, open **Display & pages** above the canvas
    and select **Invert whole display**. Inverted components then show black on
    white, so they still stand out. Switching it uses a full refresh. Blocks flow
    vertically. Fonts retain their size

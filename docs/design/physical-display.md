@@ -161,7 +161,11 @@ owner confirmed the slower 15-second observation sequence: reversal, clearing,
 re-addition and unchanged outside content.
 
 `--display waveshare-v2-partial` connects that path to the shared controller.
-It uses a 180-second minimum for automatic updates and retries. It permits up to three partial refreshes.
+It spaces partial updates at least 10 seconds after any operation and full
+refreshes at least 180 seconds after the previous full refresh. Retries and
+restart recovery keep 180 seconds. A full refresh follows once any one
+component's area has had 10 partial updates. See
+[area partial refresh](area-partial-refresh.md).
 Changes above 40% of the display or past the 30-minute age limit require a full refresh.
 Saved policies can be stricter. Startup, failure and unknown baseline always
 require full recovery. Each partial invocation validates the previous/desired

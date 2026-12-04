@@ -2,6 +2,35 @@
 
 ## Unreleased
 
+## 1.5.0 — area partial refresh and clocks
+
+### Partial updates per area
+
+Partial updates are now counted for each component's area. A full refresh follows
+once any one area has had 10 partial updates, instead of after 3 partial updates
+anywhere on the screen. On the partial panel profile, partial updates can start 10
+seconds after the previous operation. Full refreshes stay at least 3 minutes after
+the previous full refresh, and restart recovery keeps its 3-minute floor.
+
+Each component has a **Minimum time between updates** in the Style tab, from 10
+seconds to 1 hour. A component updates its own area when its content changes, no
+more often than that. Components without a setting keep the 3-minute default.
+When some changed components are not due, the panel receives the due components'
+new pixels and the others keep their displayed pixels until their time comes.
+
+### Digital and analog clocks
+
+The add-component picker has **Digital clock** and **Analog clock**. The analog
+face is a new built-in block kind drawn by the renderer, with hour marks, hands
+and optional numerals. Both clocks update every minute.
+
+See the [plan](docs/planning/area-partial-refresh.md) and
+[design](docs/design/area-partial-refresh.md).
+
+Desktop validation passed `sh scripts/check.sh` with 257 Rust tests and 18 Python
+tests, and 78 Chromium tests. Ghosting from 10 partial updates per area at
+10-second spacing has not been checked on the physical panel.
+
 ## 1.4.0 and RSS headlines 1.1.0 — a full page of headlines
 
 ### RSS feeds no longer run out of work budget

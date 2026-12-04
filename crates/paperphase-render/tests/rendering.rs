@@ -710,3 +710,51 @@ fn display_inversion_flips_every_pixel_and_inverted_components_keep_their_contra
     let saved = serde_json::to_value(inversion_scene(false)).unwrap();
     assert!(saved.get("inverted").is_none());
 }
+
+fn empty() -> SnapshotSet {
+    serde_json::from_value(json!({"schema_version":1,"snapshots":[]})).unwrap()
+}
+
+#[test]
+fn analog_clock_points_its_hands_and_stays_inside_its_block() {
+    let scene: Layout = serde_json::from_value(json!({"schema_version":1,
+        "display":{"id":"test","width":240,"height":240},
+        "components":[{"id":"clock","rect":{"x":20,"y":20,"width":200,"height":200},"padding":0,"gap":0,
+            "content_layout":"positioned",
+            "blocks":[{"id":"face","font_size":14,"rect":{"x":0,"y":0,"width":200,"height":200},
+                "source":{"kind":"analog_clock","timezone":"UTC"}}]}]
+    }))
+    .unwrap();
+    // 03:00 UTC: the hour hand points at 3, the minute hand at 12.
+    let rendered = Renderer::new()
+        .unwrap()
+        .render(&scene, &empty(), 3 * 3600)
+        .unwrap();
+    let black = |x: u32, y: u32| rendered.frame.is_black(x, y).unwrap();
+    let (cx, cy) = (120, 120);
+    assert!(black(cx + 35, cy), "hour hand towards 3");
+    assert!(black(cx, cy - 60), "minute hand towards 12");
+    assert!(!black(cx - 35, cy), "nothing towards 9");
+    assert!(!black(cx, cy + 60), "nothing towards 6");
+    assert!(black(cx, 21), "rim at the top");
+    for y in 0..240 {
+        for x in 0..240 {
+            if !(20..220).contains(&x) || !(20..220).contains(&y) {
+                assert!(!black(x, y), "{x},{y} outside the block");
+            }
+        }
+    }
+    assert_eq!(rendered.text, "03:00");
+    assert!(rendered.components[0].warnings.is_empty());
+
+    // 09:30: the hour hand sits halfway between 9 and 10, the minute hand at 6.
+    let rendered = Renderer::new()
+        .unwrap()
+        .render(&scene, &empty(), 9 * 3600 + 30 * 60)
+        .unwrap();
+    let black = |x: u32, y: u32| rendered.frame.is_black(x, y).unwrap();
+    assert!(black(cx, cy + 60), "minute hand towards 6");
+    assert!(!black(cx, cy - 60), "minute hand left 12");
+    // 9:30 is 285° clockwise from 12: left and slightly up.
+    assert!(black(cx - 33, cy - 9), "hour hand between 9 and 10");
+}

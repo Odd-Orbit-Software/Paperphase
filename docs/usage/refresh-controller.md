@@ -40,7 +40,8 @@ control in this release.
 
 On a physical display, Device shows effective limits and bounds the advanced
 controls to the connected profile. Full cleanup is also scheduled when content
-stays unchanged. The partial-update count is shared across components. A long
+stays unchanged. Partial updates are counted for each component's area, and a
+full refresh follows once any one area reaches the limit. A long
 owner-selected update interval cannot postpone overdue cleanup/recovery, while
 hardware spacing, retry and quiet hours still apply. The simulator remains
 change-driven so its synthetic policy can be tested without scheduled flashing.

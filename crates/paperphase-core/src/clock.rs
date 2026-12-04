@@ -73,6 +73,23 @@ pub fn timezones() -> Vec<&'static str> {
         .collect()
 }
 
+pub fn validate_timezone(name: &str) -> Result<()> {
+    zone(name).map(|_| ())
+}
+
+/// Local hour (0–23) and minute for an analog clock face.
+pub fn local_hour_minute(timezone: &str, now: u64) -> Result<(u32, u32)> {
+    let local = instant(now)?.with_timezone(&zone(timezone)?);
+    Ok((local.hour(), local.minute()))
+}
+
+/// The next local minute boundary, when an analog clock's hands move.
+pub fn next_minute_after(timezone: &str, now: u64) -> Result<u64> {
+    let local = instant(now)?.with_timezone(&zone(timezone)?);
+    now.checked_add(60 - u64::from(local.second()))
+        .ok_or_else(|| error("clock", "timestamp overflow"))
+}
+
 impl ClockSpec {
     pub fn validate(&self) -> Result<()> {
         zone(&self.timezone).map(|_| ())

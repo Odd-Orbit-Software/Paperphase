@@ -42,6 +42,8 @@ impl Workspace {
             last_error: None,
             display_frame_available: true,
             display_warning: None,
+            component_sent: Default::default(),
+            shown_selection: selected,
             rotations,
             maintenance: None,
             maintenance_ack: None,
@@ -78,6 +80,9 @@ pub(super) fn next_due(
         for block in &component.blocks {
             match &block.source {
                 TextSource::Clock { clock } => offer(clock.next_change_after(now)?),
+                TextSource::AnalogClock { timezone, .. } => {
+                    offer(paperphase_core::next_minute_after(timezone, now)?)
+                }
                 source if source.binding().is_some() => {
                     let binding = source.binding().expect("checked");
                     if let Some(snapshot) = data.snapshots.iter().find(|s| {
@@ -292,6 +297,70 @@ fn acknowledge_rotation(ws: &mut Workspace, frame: &PreparedFrame) {
     ws.rotations.retain(&ws.saved.layout);
 }
 
+/// Which pixels a partial update may send now.
+enum Hold {
+    /// Every changed component is due.
+    Send,
+    /// Some changed components are not due: send this frame, which keeps their
+    /// displayed pixels. The desired frame stays queued for them.
+    Compose(Frame),
+    /// No changed component is due before the given time.
+    Wait(Instant),
+}
+
+/// Hold back components whose update interval has not passed. Layout saves,
+/// update maintenance, rotation changes, recovery, owner refresh requests and
+/// due screen cleanup always show the whole desired frame.
+fn hold_back(ws: &Workspace, frame: &PreparedFrame, now: Instant) -> Hold {
+    let controller = &ws.controller;
+    if frame.maintenance.is_some()
+        || frame.revision != ws.displayed_revision
+        || !controller.baseline_known
+        || controller.expedite_pending
+        || controller
+            .maintenance_reason(&ws.saved.refresh_settings.policy, now)
+            .is_some()
+    {
+        return Hold::Send;
+    }
+    let previous = &ws.completed_frame;
+    let Ok(Some(dirty)) = frame.frame.difference_bounds(previous) else {
+        return Hold::Send;
+    };
+    let default = u64::from(controller.profile.default_update_secs);
+    let mut held = Vec::new();
+    for component in &frame.layout.components {
+        if !crate::display::changed_inside(previous, &frame.frame, component.rect, dirty)
+            || frame.selection.get(&component.id) != ws.shown_selection.get(&component.id)
+        {
+            continue;
+        }
+        let interval = component.min_update_secs.map_or(default, u64::from);
+        if let Some(due) = ws
+            .component_sent
+            .get(&component.id)
+            .map(|sent| *sent + Duration::from_secs(interval))
+            .filter(|due| *due > now)
+        {
+            held.push((component.rect, due));
+        }
+    }
+    let Some(next) = held.iter().map(|(_, due)| *due).min() else {
+        return Hold::Send;
+    };
+    let mut composed = frame.frame.clone();
+    for (rect, _) in &held {
+        if composed.copy_rect_from(previous, *rect).is_err() {
+            return Hold::Send;
+        }
+    }
+    if &composed == previous {
+        Hold::Wait(next)
+    } else {
+        Hold::Compose(composed)
+    }
+}
+
 fn current(app: &Shared, ws: &Workspace, frame: &PreparedFrame, now: u64) -> bool {
     if frame.maintenance.is_some() {
         return frame.maintenance == ws.maintenance;
@@ -313,7 +382,7 @@ async fn drive(app: Shared) {
     // Collect a burst of edits before starting the single simulated operation.
     tokio::time::sleep(Duration::from_millis(180)).await;
     loop {
-        let (frame, operation, expedited) = {
+        let (frame, shown, operation, expedited) = {
             let mut ws = app.workspace.lock().await;
             if app.stopping.load(std::sync::atomic::Ordering::SeqCst) {
                 ws.worker_running = false;
@@ -338,14 +407,45 @@ async fn drive(app: Shared) {
                 return;
             }
             let now = Instant::now();
-            let plan = ws.controller.plan(
+            let shown = match hold_back(&ws, &frame, now) {
+                Hold::Send => None,
+                Hold::Compose(composed) => Some(composed),
+                Hold::Wait(next) => {
+                    ws.desired = Some(frame);
+                    let wake = std::sync::Arc::clone(&ws.refresh_wake);
+                    drop(ws);
+                    tokio::select! {
+                        _ = tokio::time::sleep_until(next) => {},
+                        _ = wake.notified() => {},
+                    }
+                    continue;
+                }
+            };
+            let policy = ws.saved.refresh_settings.policy.clone();
+            let mut plan = ws.controller.plan(
                 &ws.completed_frame,
-                &frame.frame,
+                shown.as_ref().unwrap_or(&frame.frame),
                 &ws.completed_layout,
                 &frame.layout,
-                &ws.saved.refresh_settings.policy,
+                &policy,
                 now,
             );
+            // A full refresh redraws every pixel, so it shows everything.
+            let shown = match (&plan, shown) {
+                (Ok(Some(p)), Some(_)) if p.mode == crate::display::Mode::Full => {
+                    plan = ws.controller.plan(
+                        &ws.completed_frame,
+                        &frame.frame,
+                        &ws.completed_layout,
+                        &frame.layout,
+                        &policy,
+                        now,
+                    );
+                    None
+                }
+                (_, shown) => shown,
+            };
+
             let plan = match plan {
                 Ok(Some(plan)) => plan,
                 Ok(None) => {
@@ -367,7 +467,7 @@ async fn drive(app: Shared) {
             };
             let ready = ws
                 .controller
-                .ready_at(&ws.saved.refresh_settings.policy, now);
+                .ready_at(&ws.saved.refresh_settings.policy, now, plan.mode);
             if ready > now {
                 ws.desired = Some(frame);
                 let wake = std::sync::Arc::clone(&ws.refresh_wake);
@@ -386,6 +486,7 @@ async fn drive(app: Shared) {
             ws.refreshing = true;
             (
                 frame,
+                shown,
                 operation,
                 std::mem::take(&mut ws.controller.expedite_pending),
             )
@@ -393,7 +494,7 @@ async fn drive(app: Shared) {
         // Hardware I/O runs outside the workspace lock. Newer desired frames
         // cannot cancel this acknowledged operation or start a second one.
         let driver = std::sync::Arc::clone(&app.driver);
-        let sent_frame = frame.frame.clone();
+        let sent_frame = shown.clone().unwrap_or_else(|| frame.frame.clone());
         let sent_layout = frame.layout.clone();
         let sent_operation = operation.clone();
         let sent_text = frame.text.clone();
@@ -440,16 +541,40 @@ async fn drive(app: Shared) {
             }
         } else {
             let up_to_date = current(&app, &ws, &frame, (app.clock)());
-            ws.controller.complete(operation, Instant::now());
+            let sent_at = Instant::now();
+            if operation.plan.mode == crate::display::Mode::Full {
+                for component in &frame.layout.components {
+                    ws.component_sent.insert(component.id.clone(), sent_at);
+                }
+            } else {
+                for area in &operation.plan.areas {
+                    ws.component_sent.insert(area.clone(), sent_at);
+                }
+            }
+            ws.shown_selection = frame.selection.clone();
+            ws.controller.complete(operation, sent_at);
             acknowledge_rotation(&mut ws, &frame);
             ws.display_frame_available = true;
             ws.display_warning = outcome.and_then(|outcome| outcome.warning);
-            ws.completed_text = Some(frame.text);
-            ws.png = frame.png;
-            ws.completed_frame = frame.frame;
-            ws.completed_layout = frame.layout;
+            ws.completed_text = Some(frame.text.clone());
+            ws.completed_layout = frame.layout.clone();
             ws.displayed_revision = frame.revision;
             ws.frame_serial = ws.frame_serial.wrapping_add(1);
+            if let Some(composed) = shown {
+                // Held components still show older pixels: keep the desired
+                // frame queued until they are due.
+                let mut png = Vec::new();
+                if composed.write_png(&mut png).is_ok() {
+                    ws.png = png;
+                }
+                ws.completed_frame = composed;
+                if ws.desired.is_none() {
+                    ws.desired = Some(frame);
+                }
+            } else {
+                ws.png = frame.png;
+                ws.completed_frame = frame.frame;
+            }
             ws.pending = !up_to_date || ws.desired.is_some();
             ws.last_error = None;
         }
@@ -659,6 +784,90 @@ pub(super) mod tests {
         }
         panic!("simulator did not complete");
     }
+    fn pair(fast: &str, slow: &str) -> Layout {
+        serde_json::from_value(json!({"schema_version":1,"display":{"id":"test","width":320,"height":160},"components":[
+            {"id":"fast","rect":{"x":0,"y":0,"width":152,"height":160},"min_update_secs":10,
+             "blocks":[{"id":"t","font_size":24,"source":{"kind":"literal","text":fast}}]},
+            {"id":"slow","rect":{"x":168,"y":0,"width":152,"height":160},
+             "blocks":[{"id":"t","font_size":24,"source":{"kind":"literal","text":slow}}]}
+        ]}))
+        .unwrap()
+    }
+
+    #[tokio::test]
+    async fn due_components_update_while_others_keep_their_displayed_pixels() {
+        let (app, _clock, _dir) = app(pair("1", "A"), RefreshSettings::default(), empty(), START);
+        let mut ws = app.workspace.lock().await;
+        ws.controller.profile.default_update_secs = 60;
+        let layout = pair("2", "B");
+        let desired = Renderer::new()
+            .unwrap()
+            .render(&layout, &empty(), START)
+            .unwrap();
+        let frame = PreparedFrame {
+            data_epoch: 0,
+            revision: ws.displayed_revision,
+            layout: layout.clone(),
+            frame: desired.frame.clone(),
+            text: desired.text.clone(),
+            png: vec![],
+            next_due: None,
+            quiet: false,
+            at: START,
+            declared: layout.clone(),
+            selection: Default::default(),
+            maintenance: None,
+        };
+        let now = Instant::now() + Duration::from_secs(3600);
+        let ago = |secs| now - Duration::from_secs(secs);
+        let previous = ws.completed_frame.clone();
+        let fast = layout.components[0].rect;
+        let slow = layout.components[1].rect;
+        let region = |frame: &Frame, rect: paperphase_core::Rect| {
+            (rect.y..rect.y + rect.height)
+                .flat_map(|y| (rect.x..rect.x + rect.width).map(move |x| (x, y)))
+                .map(|(x, y)| frame.is_black(x, y).unwrap())
+                .collect::<Vec<_>>()
+        };
+
+        // Components never sent are due.
+        assert!(matches!(hold_back(&ws, &frame, now), Hold::Send));
+
+        // The fast component's 10 s passed; the slow default 60 s has not.
+        ws.component_sent.insert("fast".into(), ago(20));
+        ws.component_sent.insert("slow".into(), ago(5));
+        let Hold::Compose(composed) = hold_back(&ws, &frame, now) else {
+            panic!("expected a composed frame");
+        };
+        assert_eq!(region(&composed, fast), region(&desired.frame, fast));
+        assert_eq!(region(&composed, slow), region(&previous, slow));
+        assert_ne!(region(&previous, slow), region(&desired.frame, slow));
+
+        // Nothing due yet: wait for the fast component, 5 s from now.
+        ws.component_sent.insert("fast".into(), ago(5));
+        let Hold::Wait(until) = hold_back(&ws, &frame, now) else {
+            panic!("expected to wait");
+        };
+        assert_eq!(until, now + Duration::from_secs(5));
+
+        // Both due: send the whole frame.
+        ws.component_sent.insert("fast".into(), ago(30));
+        ws.component_sent.insert("slow".into(), ago(90));
+        assert!(matches!(hold_back(&ws, &frame, now), Hold::Send));
+
+        // Saves and owner refresh requests always show everything.
+        ws.component_sent.insert("fast".into(), ago(1));
+        ws.component_sent.insert("slow".into(), ago(1));
+        ws.controller.expedite_pending = true;
+        assert!(matches!(hold_back(&ws, &frame, now), Hold::Send));
+        ws.controller.expedite_pending = false;
+        let saved = PreparedFrame {
+            revision: ws.displayed_revision + 1,
+            ..frame
+        };
+        assert!(matches!(hold_back(&ws, &saved, now), Hold::Send));
+    }
+
     async fn edit(app: &Shared, text: &str) -> serde_json::Value {
         let saved = app.workspace.lock().await.saved.clone();
         let mut layout = serde_json::to_value(saved.layout).unwrap();
@@ -774,9 +983,11 @@ pub(super) mod tests {
         assert!(ws.pending);
         assert!(!ws.controller.expedite_pending);
         assert!(
-            ws.controller
-                .ready_at(&ws.saved.refresh_settings.policy, Instant::now())
-                > Instant::now() + Duration::from_secs(170)
+            ws.controller.ready_at(
+                &ws.saved.refresh_settings.policy,
+                Instant::now(),
+                crate::display::Mode::Full
+            ) > Instant::now() + Duration::from_secs(170)
         );
         assert_eq!(ws.frame_serial, 1);
     }
