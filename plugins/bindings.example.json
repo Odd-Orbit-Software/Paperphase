@@ -14,7 +14,11 @@
       "wasm": "../target/wasm32-unknown-unknown/release/paperphase_rss_plugin.wasm",
       "source_setting": "feed_url",
       "origin_interval_secs": 2,
-      "stale_after_secs": 21600
+      "stale_after_secs": 21600,
+      "work_budget": {
+        "response_bytes": 1048576,
+        "fuel": 500000000
+      }
     },
     {
       "connector_id": "transport.luas",

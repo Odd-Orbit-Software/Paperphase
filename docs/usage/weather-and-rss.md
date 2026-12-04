@@ -58,7 +58,8 @@ Use the [air quality plugin](air-quotes-json.md) for air quality data.
 2. Enter the canonical public feed URL and label. UTF-8 RSS 2.0 and Atom are
    supported. Use the feed URL itself. The plugin does not discover feeds from
    website pages or follow redirects. URL credentials and fragments are rejected.
-3. Select one to five headlines and an interval permitted by the publisher.
+3. Select 1 to 20 headlines and an interval permitted by the publisher. Twenty
+   headlines fill a full page at the default text size.
    The default is 30 minutes and the minimum is 15 minutes. RSS TTL may extend
    the next allowed fetch time beyond your configured interval.
 4. Save, then add **Headlines** from that connection in the editor.
@@ -71,7 +72,9 @@ private feed URLs. No article pages, enclosures, or images are fetched.
 The default card uses the aggregate headline field. Individual titles, links,
 publication strings and source names remain available as dataset fields. Headlines keep their feed order within the card. Use [Show in turns](component-rotation.md) to rotate the whole card. Successful empty
 feeds show the normal empty state. Errors retain old headlines with a stale-data
-indicator. Feeds over 64 KiB, RSS 1.0/RDF, non-UTF-8 encodings, DTDs, and feeds
+indicator. If a fetch fails, the source status names the cause where it is
+known: an HTTP status, an unreachable source, a response that is too large, or a
+feed that needed more work than the plugin's budget. Feeds over 1 MiB, RSS 1.0/RDF, non-UTF-8 encodings, DTDs, and feeds
 requiring authentication/redirects are unsupported in this version.
 
 ## Combine headlines from several feeds

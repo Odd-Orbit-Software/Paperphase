@@ -131,16 +131,24 @@ references, Atom HTML/XHTML titles, relative links, and alternate Atom links.
 HTML title markup becomes plain text. Article bodies and images are not fetched.
 
 The parser rejects DTDs, unsupported encodings, malformed XML, wrong roots,
-unknown entities, excessive nesting, and exhausted budgets. Bounds are 64 KiB
-response bytes, 32 levels, 20000 events, 512 examined entries, 16 KiB per captured
-field, and at most five retained titled entries. UTF-8-safe truncation bounds
+unknown entities, excessive nesting, and exhausted budgets. Bounds are 1 MiB
+response bytes, 32 levels, 200000 events, 512 examined entries, 16 KiB per captured
+field, and at most 20 retained titled entries, enough for a full page.
+The plugin asks for a 1 MiB buffer with `http_get_bounded`. The host uses the
+smaller of that buffer and the binding's `work_budget`, so the shipped binding
+registers 1 MiB and 500 million fuel. A 512-item news feed, the heaviest the
+plugin accepts, uses about 73 million fuel. Bindings without a budget keep the
+64 KiB and ten-million-fuel defaults. UTF-8-safe truncation bounds
 individual titles to 512 bytes. Parsing continues after the retained-item limit
 so malformed trailing XML cannot replace good cached content.
 
 Entries are deduplicated by ID, then link, then title. Safe article links are
 resolved but never requested. The `headlines` dataset has one row per retained
-entry, with `title`, `link`, `published`, `feed-title`, `source`, and a repeated
-aggregate `headlines` string. The aggregate combines the feed title and selected headlines in one field for the first template.
+entry, with `title`, `link`, `published`, `feed-title`, `source`, and an
+aggregate `headlines` string. The aggregate combines the feed title and selected
+headlines in one field for the first template. It is stored in the first row only,
+and later rows hold an empty string, so output grows linearly with the item count.
+The aggregate stops at whole headlines before the host's 4,096-byte text limit.
 List elements can also bind to individual rows. Missing publication dates remain null.
 Dates do not control item ordering or snapshot freshness.
 

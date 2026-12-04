@@ -427,9 +427,25 @@ pub(super) struct ConnectionData {
 }
 
 impl ConnectionData {
-    pub(super) fn reconfigure(&mut self, generation: u64, now: u64, enabled: bool) {
+    /// New settings deserve a prompt attempt. Failure backoff belonged to the old
+    /// settings, so it is dropped. The connector's minimum interval still applies,
+    /// and provider `Retry-After` limits stay in the origin deadlines.
+    pub(super) fn reconfigure(
+        &mut self,
+        generation: u64,
+        now: u64,
+        enabled: bool,
+        min_poll_secs: u64,
+    ) {
         self.generation = generation;
         self.in_flight = false;
+        if self.failures > 0 {
+            self.failures = 0;
+            self.retry_not_before = self
+                .last_attempt_at
+                .map_or(0, |attempt| attempt.saturating_add(min_poll_secs))
+                .min(self.retry_not_before);
+        }
         self.next_fetch_at = now.max(self.retry_not_before);
         self.last_error = Some(
             if enabled {
@@ -740,6 +756,11 @@ async fn execute(app: Shared, claim: Claim) {
         .get_mut(&claim.connection.id)
         .expect("claim state");
     data.in_flight = false;
+    let failure = attempt
+        .result
+        .as_ref()
+        .err()
+        .and_then(paperphase_runtime::fetch_failure);
     if let Ok(result) = attempt.result {
         data.snapshot = Some(Snapshot {
             connection_id: claim.connection.id.clone(),
@@ -771,6 +792,9 @@ async fn execute(app: Shared, claim: Claim) {
         data.last_error = None;
     } else {
         fail(data, &claim.connection, now, attempt.retry_after_secs);
+        if let Some(failure) = failure {
+            set_error(data, &failure_message(failure));
+        }
     }
     if super::connections::validate_store(&updated, &app.connector_catalog).is_err()
         || super::connections::merge_snapshots(&updated, &app.snapshots)
@@ -853,7 +877,26 @@ fn fail(
     let delay = retry_delay(interval, data.failures, provider_delay);
     data.retry_not_before = data.retry_not_before.max(now.saturating_add(delay));
     data.next_fetch_at = data.retry_not_before;
-    data.last_error = Some("Connector fetch failed. Last good data is retained.".into());
+    set_error(data, "Connector fetch failed. Last good data is retained.");
+}
+/// Owner-facing text for failures the runtime can classify. It names the cause
+/// without including response data.
+fn failure_message(failure: paperphase_runtime::FetchFailure) -> String {
+    use paperphase_runtime::FetchFailure;
+    let cause = match failure {
+        FetchFailure::OutOfFuel => {
+            "The source needed more work than this plugin's budget allows.".to_owned()
+        }
+        FetchFailure::ResponseTooLarge => {
+            "The source response is larger than this plugin allows.".to_owned()
+        }
+        FetchFailure::HttpStatus(status) => format!("The source returned HTTP {status}."),
+        FetchFailure::Unreachable => "The source could not be reached in time.".to_owned(),
+    };
+    format!("{cause} Last good data is retained.")
+}
+fn set_error(data: &mut ConnectionData, message: &str) {
+    data.last_error = Some(message.into());
     for snapshot in data
         .snapshot
         .iter_mut()

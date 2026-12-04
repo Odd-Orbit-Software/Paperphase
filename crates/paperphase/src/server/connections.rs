@@ -253,7 +253,8 @@ pub(super) async fn save(
         }
         updated.revision = store.revision.checked_add(1).ok_or_else(|| internal("connection revision exhausted"))?;
         if !same_feed {
-            updated.data.entry(id.clone()).or_default().reconfigure(updated.revision, (app.clock)(), request.enabled);
+            let min_poll = app.connector_catalog.get(&updated.connections.iter().find(|c| c.id == id).expect("saved above").connector_id).map_or(0, |definition| u64::from(definition.min_poll_secs));
+            updated.data.entry(id.clone()).or_default().reconfigure(updated.revision, (app.clock)(), request.enabled, min_poll);
         }
         if clear_source_cache {
             let cache = updated.data.get_mut(&id).expect("configured above");

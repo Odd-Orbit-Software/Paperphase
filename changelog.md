@@ -2,6 +2,37 @@
 
 ## Unreleased
 
+## 1.4.0 and RSS headlines 1.1.0 — a full page of headlines
+
+### RSS feeds no longer run out of work budget
+
+An RTÉ News feed never loaded on the Pi. The RSS binding had no work budget, so
+it used the default ten million fuel. Parsing the 38 KB feed used nine million,
+and feeds over about 42 KB failed. Fuel limits the instructions a plugin runs,
+so a faulty plugin cannot occupy the CPU.
+
+The shipped RSS binding now registers 1 MiB responses and 500 million fuel. RSS
+headlines 1.1.0 shows up to 20 headlines, enough for a full page, and reads
+feeds up to 1 MiB. It stores the combined `headlines` text once, in the first
+row, and keeps it within the 4,096-byte text limit. Combined headline groups
+also allow 20 lines within the same limit.
+
+### Failures name their cause
+
+A failed fetch now says why, where the host knows: an HTTP status, an
+unreachable source, a response that is too large, or a feed that needed more
+work than the plugin's budget. Before, every failure showed "Connector fetch
+failed". Saving changed settings also clears the failure backoff, so new
+settings are tried straight away. The connector's minimum interval and provider
+`Retry-After` limits still apply.
+
+Desktop validation passed `sh scripts/check.sh` with 253 Rust tests and 18
+Python tests, and 77 Chromium tests. A runtime test measures the shipped budget against a 1 MiB feed of
+article text (54 million fuel) and a 512-item news feed (73 million fuel). It
+also checks that a response over the cap and an exhausted budget are each
+reported as their own cause. The owner's Pi loaded the RTÉ feed after its
+binding received a budget. The new plugin and host are not yet on that Pi.
+
 ### Documentation versioning
 
 Documentation-only commits no longer increment the host version. They are

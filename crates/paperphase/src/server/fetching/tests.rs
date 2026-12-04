@@ -736,3 +736,42 @@ fn update_maintenance_does_not_start_new_provider_work_or_reset_its_rate_state()
         complete(&app).await;
     });
 }
+
+#[test]
+fn saving_settings_clears_failure_backoff_but_keeps_the_minimum_interval() {
+    let source = Source::new();
+    let (app, clock, _dir) = setup(&source, false);
+    run(async {
+        configure(&app, "home").await;
+        launch(Arc::clone(&app), "home".into()).await.unwrap();
+        complete(&app).await;
+        {
+            // Several local failures have pushed the next attempt half an hour out.
+            let mut store = app.connections.lock().await;
+            let data = store.data.get_mut("home").unwrap();
+            data.failures = 3;
+            data.retry_not_before = START + 1800;
+            data.next_fetch_at = START + 1800;
+        }
+        clock.store(START + 2, Ordering::SeqCst);
+        assert_eq!(
+            launch(Arc::clone(&app), "home".into()).await.unwrap(),
+            Some(1798)
+        );
+        configure(&app, "home").await;
+        {
+            let store = app.connections.lock().await;
+            assert_eq!(store.data["home"].failures, 0);
+            assert_eq!(store.data["home"].retry_not_before, START + 5);
+        }
+        // The connector's 5-second minimum and the origin floor still apply.
+        assert_eq!(
+            launch(Arc::clone(&app), "home".into()).await.unwrap(),
+            Some(3)
+        );
+        clock.store(START + 5, Ordering::SeqCst);
+        assert_eq!(launch(Arc::clone(&app), "home".into()).await.unwrap(), None);
+        complete(&app).await;
+        assert_eq!(source.hits.load(Ordering::SeqCst), 2);
+    });
+}

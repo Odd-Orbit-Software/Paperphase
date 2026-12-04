@@ -8,6 +8,12 @@ use url::Url;
 
 type Result<T> = std::result::Result<T, &'static str>;
 const ATOM: &str = "http://www.w3.org/2005/Atom";
+/// Enough for a full page of headlines.
+const MAX_ITEMS: usize = 20;
+/// Large feeds often carry full article text that is skipped.
+const MAX_FEED_BYTES: usize = 1024 * 1024;
+/// The host limit for one text value.
+const MAX_TEXT_BYTES: usize = 4096;
 
 #[derive(Deserialize)]
 struct Settings {
@@ -55,8 +61,8 @@ pub fn convert(bytes: &[u8], values: &SettingsValues) -> Result<Publication> {
         serde_json::from_value(json!(values)).map_err(|_| "invalid feed settings")?;
     if settings.label.trim().is_empty()
         || settings.label.len() > 128
-        || !(1..=5).contains(&settings.max_items)
-        || bytes.len() > 65536
+        || !(1..=MAX_ITEMS).contains(&settings.max_items)
+        || bytes.len() > MAX_FEED_BYTES
     {
         return Err("invalid feed settings or size");
     }
@@ -83,7 +89,7 @@ pub fn convert(bytes: &[u8], values: &SettingsValues) -> Result<Publication> {
     let mut events = 0;
     loop {
         events += 1;
-        if events > 20000 {
+        if events > 200_000 {
             return Err("feed event budget exceeded");
         }
         let (namespace, event) = reader
@@ -302,21 +308,29 @@ pub fn convert(bytes: &[u8], values: &SettingsValues) -> Result<Publication> {
     } else {
         feed_title
     };
-    let headline_list = entries
-        .iter()
-        .map(|item: &Entry| format!("• {}", item.title))
-        .collect::<Vec<_>>()
-        .join("\n");
-    let headlines = format!("{feed_title}\n{headline_list}");
+    // The combined list is stored once, in the first row, and stops at whole
+    // headlines before the host's text limit.
+    let mut headlines = feed_title.clone();
+    for item in &entries {
+        let line = format!("\n• {}", item.title);
+        if headlines.len() + line.len() > MAX_TEXT_BYTES {
+            break;
+        }
+        headlines.push_str(&line);
+    }
     let rows = entries
         .into_iter()
-        .map(|item| {
+        .enumerate()
+        .map(|(index, item)| {
             BTreeMap::from([
                 ("title".into(), json!(item.title)),
                 ("link".into(), json!(item.link)),
                 ("published".into(), json!(item.published)),
                 ("feed-title".into(), json!(feed_title)),
-                ("headlines".into(), json!(headlines)),
+                (
+                    "headlines".into(),
+                    json!(if index == 0 { headlines.as_str() } else { "" }),
+                ),
                 ("source".into(), json!(settings.feed_url)),
             ])
         })
@@ -483,7 +497,8 @@ pub extern "C" fn run() -> i32 {
     fn fetch() -> std::result::Result<(), ()> {
         let settings = paperphase_plugin_sdk::settings().map_err(|_| ())?;
         let source = paperphase_plugin_sdk::source_url().map_err(|_| ())?;
-        let bytes = paperphase_plugin_sdk::http_get(&source).map_err(|_| ())?;
+        let bytes =
+            paperphase_plugin_sdk::http_get_bounded(&source, MAX_FEED_BYTES).map_err(|_| ())?;
         let publication = convert(&bytes, &settings).map_err(|_| ())?;
         paperphase_plugin_sdk::publish_with_metadata(&publication).map_err(|_| ())
     }
@@ -553,6 +568,28 @@ mod tests {
         assert_eq!(dataset.rows[0]["title"], "First");
     }
     #[test]
+    fn a_full_page_of_long_headlines_fits_the_host_limits() {
+        let title = "A long headline that keeps going ".repeat(15);
+        let items: String = (0..MAX_ITEMS + 5)
+            .map(|i| format!("<item><title>{i} {title}</title><guid>{i}</guid><link>https://example.org/{i}</link></item>"))
+            .collect();
+        let xml = format!(
+            r#"<rss version="2.0"><channel><title>Busy feed</title>{items}</channel></rss>"#
+        );
+        let mut values = settings();
+        values.insert("max_items".into(), json!(MAX_ITEMS));
+        let publication = convert(xml.as_bytes(), &values).unwrap();
+        let rows = &publication.dataset.rows;
+        assert_eq!(rows.len(), MAX_ITEMS);
+        let list = rows[0]["headlines"].as_str().unwrap();
+        assert!(list.len() <= MAX_TEXT_BYTES);
+        assert!(list.starts_with("Busy feed\n• 0 A long headline"));
+        // Only whole headlines are listed, and later rows do not repeat the list.
+        assert!(list.lines().skip(1).all(|line| line.ends_with("going")));
+        assert!(rows[1..].iter().all(|row| row["headlines"] == ""));
+        assert!(serde_json::to_vec(&publication).unwrap().len() < 64 * 1024);
+    }
+    #[test]
     fn malformed_oversized_deep_and_entity_defining_feeds_fail() {
         let deep = format!(
             "<rss version=\"2.0\"><channel>{}{}</channel></rss>",
@@ -568,7 +605,11 @@ mod tests {
         ] {
             assert!(convert(xml.as_bytes(), &settings()).is_err(), "{xml}");
         }
-        assert!(convert(&vec![b' '; 65537], &settings()).is_err());
+        assert!(convert(&vec![b' '; MAX_FEED_BYTES + 1], &settings()).is_err());
+        let mut values = settings();
+        values.insert("max_items".into(), json!(MAX_ITEMS + 1));
+        let xml = r#"<rss version="2.0"><channel><title>T</title></channel></rss>"#;
+        assert!(convert(xml.as_bytes(), &values).is_err());
         assert!(convert(b"\xff", &settings()).is_err());
     }
 }

@@ -44,8 +44,16 @@ to one. Blocking workers perform guest/HTTP work without blocking async workers.
 Service executions allow one HTTP attempt per invocation, preserving the
 shared-origin polling floor even if a guest tries a second request. The standalone
 foundation harness retains its four-request test limit. The module limit is 2 MiB. Guest memory is limited to 32 MiB and the guest stack to 512 KiB.
-Each invocation has ten million fuel units. Requests have a three-second deadline. Responses and publications each have a 64 KiB limit. These are
+Each invocation has ten million fuel units by default. Requests have a three-second deadline. Responses and publications each have a 64 KiB limit by default. A binding's `work_budget` can raise the response limit to 8 MiB and the fuel to 500 million. Fuel limits the instructions a plugin runs, so a faulty plugin cannot occupy the CPU. These are
 experimental limits, not Pi measurements.
+
+The runtime classifies failures it can explain as a `FetchFailure`: fuel
+exhausted, response too large, an HTTP status, or an unreachable source. The
+source status shows that cause to the owner without any response data. Other
+plugin failures keep the generic message. Saving changed settings clears the
+connection's failure backoff, so the new settings are tried promptly. The
+connector's minimum interval and any provider `Retry-After` deadline still
+apply.
 
 The `paperphase_v0` ABI adds `settings_json(pointer, capacity)`. It copies at most
 16 KiB of the connection's normalised JSON settings, including that connection's

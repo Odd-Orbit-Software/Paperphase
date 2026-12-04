@@ -1275,3 +1275,112 @@ fn installation_abi_validation_checks_linking_without_executing_start_functions(
         assert!(runtime.validate_for_installation(&prepared).is_err());
     }
 }
+
+/// A news feed carrying full article text, just under the RSS plugin's 1 MiB limit.
+fn large_rss_feed() -> Vec<u8> {
+    let mut feed = String::from(
+        r#"<?xml version="1.0" encoding="utf-8"?><rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/"><channel><title>News</title><link>https://example.org/</link>"#,
+    );
+    let mut item = 0;
+    while feed.len() < 1_040_000 {
+        item += 1;
+        feed.push_str(&format!(
+            "<item><title>Headline number {item} about a developing story</title><link>https://example.org/news/{item}</link><guid>https://example.org/news/{item}</guid><pubDate>Thu, 03 Dec 2026 21:{:02}:00 GMT</pubDate><description>{}</description><content:encoded><![CDATA[<p>{}</p>]]></content:encoded></item>",
+            item % 60,
+            "Reporting continues as details emerge. ".repeat(10),
+            "The full article text follows here. ".repeat(60)
+        ));
+    }
+    feed.push_str("</channel></rss>");
+    assert!(feed.len() <= 1024 * 1024);
+    feed.into_bytes()
+}
+
+#[test]
+fn shipped_rss_budget_handles_a_full_size_feed_and_fuel_exhaustion_is_identifiable() {
+    let shipped: serde_json::Value =
+        serde_json::from_str(include_str!("../../../plugins/bindings.example.json")).unwrap();
+    let budget = shipped["bindings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|binding| binding["connector_id"] == "rss.headlines")
+        .expect("RSS binding")["work_budget"]
+        .clone();
+    let fuel = budget["fuel"]
+        .as_u64()
+        .expect("RSS binding sets a fuel budget");
+    let response_bytes = budget["response_bytes"].as_u64().unwrap() as usize;
+    assert!(response_bytes >= 1024 * 1024);
+
+    let runtime = PluginRuntime::new(Limits::default()).unwrap();
+    let wasm = std::fs::read(std::env::var("PAPERPHASE_TEST_RSS_PLUGIN").expect("build RSS guest"))
+        .unwrap();
+    let module = runtime.prepare(&wasm).unwrap();
+    let source = Server::ok(&large_rss_feed());
+    let settings =
+        serde_json::from_value(json!({"label":"News","feed_url":source.url,"max_items":20}))
+            .unwrap();
+    let config = RunConfig::new(&source.url)
+        .unwrap()
+        .with_settings(&settings)
+        .unwrap();
+
+    use paperphase_runtime::{FetchFailure, fetch_failure};
+    // Without a registered budget the host keeps its 64 KiB response cap.
+    let error = runtime.run(&module, &config).unwrap_err();
+    assert_eq!(
+        fetch_failure(&error),
+        Some(FetchFailure::ResponseTooLarge),
+        "{error:#}"
+    );
+    // A large response with the default fuel runs out of work budget.
+    let error = runtime
+        .run(
+            &module,
+            &config
+                .clone()
+                .with_work_budget(response_bytes, 10_000_000)
+                .unwrap(),
+        )
+        .unwrap_err();
+    assert_eq!(
+        fetch_failure(&error),
+        Some(FetchFailure::OutOfFuel),
+        "{error:#}"
+    );
+
+    // Article text is cheap to skip. Many small items, like a busy headline
+    // feed, cost the most work per byte, so check both shapes.
+    // Shaped like a national news feed, at the plugin's 512-item limit.
+    let mut dense = String::from(
+        r#"<?xml version="1.0" encoding="utf-8"?><rss version="2.0" xmlns:media="http://search.yahoo.com/mrss/"><channel><title>Busy</title>"#,
+    );
+    for item in 0..512 {
+        dense.push_str(&format!(
+            r#"<item><title>Headline {item} about events in the courts today</title><link>https://example.org/news/2026/1203/{item}-story/</link><description>{}</description><pubDate>Thu, 03 Dec 2026 15:46:13 +0000</pubDate><guid>https://example.org/news/2026/1203/{item}-story/</guid><category>News</category><media:content height="450" type="image/jpeg" url="https://example.org/images/{item}-800.jpg" width="800"/></item>"#,
+            "A summary of the story with a few more details. ".repeat(5)
+        ));
+    }
+    dense.push_str("</channel></rss>");
+    let dense = Server::ok(dense.as_bytes());
+    for (name, url) in [("article text", &source.url), ("dense items", &dense.url)] {
+        let settings =
+            serde_json::from_value(json!({"label":"News","feed_url":url,"max_items":20})).unwrap();
+        let config = RunConfig::new(url)
+            .unwrap()
+            .with_settings(&settings)
+            .unwrap()
+            .with_work_budget(response_bytes, fuel)
+            .unwrap();
+        let result = runtime.run(&module, &config).unwrap();
+        assert_eq!(result.dataset.rows.len(), 20);
+        println!("{name} feed used {} fuel", result.metrics.fuel_consumed);
+        // Keep at least twice the work the heaviest accepted feed needs.
+        assert!(
+            result.metrics.fuel_consumed * 2 <= fuel,
+            "{name}: {} of {fuel}",
+            result.metrics.fuel_consumed
+        );
+    }
+}

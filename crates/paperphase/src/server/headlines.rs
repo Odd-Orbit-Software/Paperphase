@@ -16,6 +16,11 @@ struct Story<'a> {
     feed: &'a str,
 }
 
+/// Matches the RSS plugin: enough for a full page of headlines.
+const MAX_ITEMS: usize = 20;
+/// The host limit for one text value.
+const MAX_TEXT_BYTES: usize = 4096;
+
 fn shorten(text: &str, limit: usize) -> String {
     let mut chars = text.chars();
     let mut clipped: String = chars.by_ref().take(limit).collect();
@@ -106,7 +111,7 @@ fn combine(feeds: &[&ConnectionConfig], store: &ConnectionStore) -> Vec<Snapshot
             shorten(&publisher, 48),
             shorten(&title, 147)
         ));
-        if lines.len() == 5 {
+        if lines.len() == MAX_ITEMS {
             break;
         }
     }
@@ -118,13 +123,19 @@ fn combine(feeds: &[&ConnectionConfig], store: &ConnectionStore) -> Vec<Snapshot
                 .get("max_items")
                 .and_then(Value::as_u64)
                 .unwrap_or(3)
-                .clamp(1, 5) as usize;
-            let mut summary = lines
-                .iter()
-                .take(limit)
-                .cloned()
-                .collect::<Vec<_>>()
-                .join("\n");
+                .clamp(1, MAX_ITEMS as u64) as usize;
+            // Keep whole lines within the text limit, leaving room for the
+            // partial-results notice.
+            let mut summary = String::new();
+            for line in lines.iter().take(limit) {
+                if summary.len() + line.len() + 1 > MAX_TEXT_BYTES - 32 {
+                    break;
+                }
+                if !summary.is_empty() {
+                    summary.push('\n');
+                }
+                summary.push_str(line);
+            }
             if summary.is_empty() && !partial {
                 summary = "No headlines".into();
             }
@@ -231,5 +242,60 @@ mod tests {
         let empty = output(&store);
         assert!(empty.last_error.is_none());
         assert_eq!(empty.dataset.rows[0]["summary"], "No headlines");
+    }
+
+    #[test]
+    fn a_full_page_of_long_combined_headlines_stays_within_the_text_limit() {
+        let mut store = ConnectionStore::default();
+        for feed in ["alpha", "beta", "gamma"] {
+            let config: ConnectionConfig = serde_json::from_value(json!({"id":feed,"label":feed,"connector_id":"rss.headlines","enabled":true,"poll_interval_secs":1800,"settings":{"headline_group":"Page","max_items":MAX_ITEMS}})).unwrap();
+            store.connections.push(config);
+            let rows: Vec<_> = (0..MAX_ITEMS)
+                .map(|i| json!({"title":format!("{feed} {i} {}", "word ".repeat(60)),"link":format!("https://example.org/{feed}/{i}")}))
+                .collect();
+            let snapshot: Snapshot = serde_json::from_value(json!({"connection_id":feed,"last_success_at":100,"stale_after_secs":900,"dataset":{"schema_version":1,"id":"headlines","fields":[],"rows":rows}})).unwrap();
+            store.data.insert(
+                feed.into(),
+                ConnectionData {
+                    snapshot: Some(snapshot),
+                    ..Default::default()
+                },
+            );
+        }
+        // One missing feed adds the partial-results notice on top.
+        store.data.remove("gamma");
+        let data = snapshots(&store)
+            .into_iter()
+            .find(|r| r.connection_id == "alpha")
+            .unwrap();
+        data.dataset.validate().unwrap();
+        let summary = data.dataset.rows[0]["summary"].as_str().unwrap();
+        assert!(summary.len() <= MAX_TEXT_BYTES);
+        assert!(summary.starts_with("Some feeds unavailable\n"));
+        assert!(summary.lines().count() > 5);
+
+        let short = |store: &mut ConnectionStore| {
+            for feed in ["alpha", "beta"] {
+                let rows = &mut store
+                    .data
+                    .get_mut(feed)
+                    .unwrap()
+                    .snapshot
+                    .as_mut()
+                    .unwrap()
+                    .dataset
+                    .rows;
+                for (i, row) in rows.iter_mut().enumerate() {
+                    row.insert("title".into(), json!(format!("{feed} short {i}")));
+                }
+            }
+        };
+        short(&mut store);
+        let data = snapshots(&store)
+            .into_iter()
+            .find(|r| r.connection_id == "alpha")
+            .unwrap();
+        let summary = data.dataset.rows[0]["summary"].as_str().unwrap();
+        assert_eq!(summary.lines().count(), 1 + MAX_ITEMS);
     }
 }

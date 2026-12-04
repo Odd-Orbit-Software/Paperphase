@@ -214,6 +214,37 @@ pub struct RunAttempt {
     pub retry_after_secs: Option<u64>,
     pub provider_backoff: bool,
 }
+/// A failure the host can explain to the owner without exposing response data.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FetchFailure {
+    /// The plugin used its whole fuel budget.
+    OutOfFuel,
+    /// The response was larger than the plugin's buffer or the registered budget.
+    ResponseTooLarge,
+    /// The source answered with a non-success HTTP status.
+    HttpStatus(u16),
+    /// The request could not be sent, or the response did not arrive in time.
+    Unreachable,
+}
+impl std::fmt::Display for FetchFailure {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::OutOfFuel => f.write_str("plugin fuel budget exhausted"),
+            Self::ResponseTooLarge => f.write_str("HTTP response byte limit exceeded"),
+            Self::HttpStatus(status) => write!(f, "HTTP source returned status {status}"),
+            Self::Unreachable => f.write_str("HTTP request failed or timed out"),
+        }
+    }
+}
+impl std::error::Error for FetchFailure {}
+
+/// Classify a failed run, when the cause is one the host recognises.
+pub fn fetch_failure(error: &wasmtime::Error) -> Option<FetchFailure> {
+    if error.downcast_ref::<wasmtime::Trap>() == Some(&wasmtime::Trap::OutOfFuel) {
+        return Some(FetchFailure::OutOfFuel);
+    }
+    error.downcast_ref::<FetchFailure>().copied()
+}
 #[derive(Default)]
 struct ProviderHints {
     retry_after: AtomicU64,
@@ -558,7 +589,7 @@ fn http_get(
         .get(url)
         .headers(state.config.headers.clone())
         .send()
-        .map_err(|_| anyhow!("HTTP request failed or timed out"))?;
+        .map_err(|_| wasmtime::Error::new(FetchFailure::Unreachable))?;
     if matches!(response.status().as_u16(), 429 | 503) {
         state.provider_hints.backoff.store(true, Ordering::Relaxed);
         if let Some(value) = response
@@ -582,18 +613,20 @@ fn http_get(
             }
         }
     }
-    ensure!(
-        response.status().is_success(),
-        "HTTP source returned status {}",
-        response.status().as_u16()
-    );
+    if !response.status().is_success() {
+        return Err(wasmtime::Error::new(FetchFailure::HttpStatus(
+            response.status().as_u16(),
+        )));
+    }
     // Stream at most capacity + 1, even if Content-Length is absent or false.
     let mut bytes = Vec::new();
     response
         .take(capacity as u64 + 1)
         .read_to_end(&mut bytes)
-        .map_err(|_| anyhow!("HTTP response read failed or timed out"))?;
-    ensure!(bytes.len() <= capacity, "HTTP response byte limit exceeded");
+        .map_err(|_| wasmtime::Error::new(FetchFailure::Unreachable))?;
+    if bytes.len() > capacity {
+        return Err(wasmtime::Error::new(FetchFailure::ResponseTooLarge));
+    }
     memory.write(&mut caller, out_ptr, &bytes)?;
     Ok(bytes.len() as i32)
 }
